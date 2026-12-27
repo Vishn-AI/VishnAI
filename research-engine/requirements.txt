@@ -1,6 +1,1 @@
-torch
-torch-hd
-numpy
-scipy
-requests
-pydantic
+torch\ntorch-hd\nnumpy\nscipy\nrequests\npydantic\npytest\ntransformers\npeft\naccelerate\n
