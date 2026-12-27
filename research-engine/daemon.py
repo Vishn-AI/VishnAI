@@ -4,12 +4,13 @@ import hashlib, json, os, subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from memory_hdc import AssociativeMemory
-from verifier import pareto_frontier, verify_candidate, dominates
+from verifier import pareto_frontier, verify_candidate, verify_dynamic_proposal, dominates
 from synthesizer import synthesize
 from sandbox import validate_source, CandidateRejected, run_candidate
 from cowork import load as load_directives
 from literature import fetch_recent
-from evolver import fast_evolve
+from auto_evolver import run_auto_evolution
+from benchmark_synthesizer import synthesize_problem
 
 ROOT=Path(__file__).resolve().parent
 REPO=ROOT.parent
@@ -80,6 +81,25 @@ def run_cycle(offline=False):
     pending=[d for d in directives if d.get("status")=="pending"]
     goals=[d.get("goal","") + (" Constraints: " + "; ".join(d.get("constraints",[])) if d.get("constraints") else "") for d in pending]
     goal="; ".join(goals) or "Investigate deterministic algorithmic improvements using current mathematical literature."
+    # Proposals from human missions and new papers remain provisional because
+    # the model supplies both oracle and candidate. They cannot win the frontier.
+    dynamic_goals=[]
+    for index, directive in enumerate(pending):
+        dynamic_goals.append(("directive:"+str(directive.get("id","")), goals[index]))
+    for paper in literature[:3]:
+        dynamic_goals.append(("arxiv:"+str(paper.get("url","")), "Derive a falsifiable algorithmic benchmark from this paper. Title: "+str(paper.get("title",""))+". Abstract: "+str(paper.get("abstract",""))[:3500]))
+    dynamic_results=[]
+    for source_id, dynamic_goal in dynamic_goals[:6]:
+        try:
+            proposal=synthesize_problem(dynamic_goal, ARTIFACTS/"dynamic_benchmarks")
+            verification=verify_dynamic_proposal(proposal)
+            dynamic_results.append({"source_id":source_id,"verification":verification})
+            append_record({"instruction":"provisional_dynamic_benchmark","input":{"source_id":source_id,"goal":dynamic_goal},
+                "output":{"status":verification["status"],"passed":verification["passed"],
+                          "independently_verified":False,"promotion_allowed":False},"timestamp":timestamp})
+        except Exception as exc:
+            append_record({"instruction":"dynamic_benchmark_generation","input":{"source_id":source_id,"goal":dynamic_goal},
+                "output":{"status":"unavailable_or_rejected","error":str(exc)[:500]},"timestamp":timestamp})
     knowledge=[{"kind":r["kind"],"content":r["content"]} for r in memory.recall({"topics":["HDC","hyperbolic geometry","tensor networks","algorithmic optimization"]},limit=8)]
     state_path=ROOT/"data"/"evolution_state.json"
     if state_path.exists():
@@ -122,10 +142,13 @@ def run_cycle(offline=False):
         memory.add("winner",{"candidate":winner["name"],"sha256":winner["sha256"],"metrics":winner["metrics"]})
         safe_name="".join(c for c in winner["name"] if c.isalnum() or c in "_-")[:48] or "candidate"
         (ARTIFACTS/(safe_name+".py")).write_text(winner["source"],encoding="utf-8")
-    fast_evolve([{"candidate_name":x["name"],"metrics":x["metrics"]} for x in winners])
+    # Evolve priors only after ten fresh accepted Pareto trajectories accumulate.
+    auto_evolution=run_auto_evolution()
     memory.save()
     report={"timestamp":timestamp,"literature_ingested":len(literature),"directives_prioritized":len(pending),
-      "candidates_generated":len(candidates)-1,"winners":[x["name"] for x in winners],"frontier":frontier}
+      "candidates_generated":len(candidates)-1,"dynamic_benchmarks":len(dynamic_results),
+      "dynamic_benchmark_statuses":[x["verification"]["status"] for x in dynamic_results],
+      "auto_evolution":auto_evolution,"winners":[x["name"] for x in winners],"frontier":frontier}
     (ARTIFACTS/"latest-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     update_frontier(report,failures,[d.get("goal","") for d in pending])
     # A directive is marked processed only after a complete cycle has evaluated it.
