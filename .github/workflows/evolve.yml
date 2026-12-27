@@ -1,6 +1,8 @@
 name: Vishn research and operations verification
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
@@ -82,7 +84,7 @@ jobs:
         run: npm test
 
   scheduled-evolution:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: [research, operations]
     runs-on: ubuntu-latest
     timeout-minutes: 20
