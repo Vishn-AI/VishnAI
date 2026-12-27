@@ -25,5 +25,53 @@ jobs:
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.learning.toml --outdir /tmp/vishn-learning-worker
       - name: Run core and integration tests
         run: npm test
-      - name: Execute VISHN-R001 benchmark
-        run: npm run research:r001
+
+  research-engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: research-engine/requirements.txt
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r research-engine/requirements.txt
+      - name: Compile research modules
+        run: python -m compileall -q research-engine research_engine
+      - name: Run research unit tests
+        run: pytest -q research-engine/tests
+      - name: Smoke-test co-research CLI
+        env:
+          VISHN_OFFLINE: "1"
+        run: python -m research_engine.cowork --goal "CI directive ingestion check"
+      - name: Smoke-test autonomous daemon offline
+        working-directory: research-engine
+        env:
+          VISHN_OFFLINE: "1"
+          VISHN_DISABLE_LITERATURE: "1"
+          VISHN_ALLOW_GIT_COMMIT: "0"
+        run: python daemon.py --offline
+
+  operations-sentinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ops/package.json
+      - name: Install operations dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build operations service
+        run: npm run build
+      - name: Test guardrails, ledger and connectors
+        run: npm test
