@@ -24,6 +24,10 @@ export class Guardrails {
         decision TEXT NOT NULL, reason TEXT NOT NULL, payload_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+      CREATE TRIGGER IF NOT EXISTS policy_audit_no_update BEFORE UPDATE ON audit_log
+      BEGIN SELECT RAISE(ABORT, 'policy audit is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS policy_audit_no_delete BEFORE DELETE ON audit_log
+      BEGIN SELECT RAISE(ABORT, 'policy audit is append-only'); END;
       CREATE TABLE IF NOT EXISTS tenant_allowlist (
         tenant_id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
         PRIMARY KEY (tenant_id, action, target)
