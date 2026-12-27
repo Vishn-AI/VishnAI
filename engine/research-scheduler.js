@@ -63,6 +63,7 @@ export class PersistentResearchScheduler {
   list(){return this.backend.list();}
   runs(id){return this.backend.listRuns(id);}
   async tick(){
+    this.backend.recoverInterrupted?.(this.clock());
     const job=this.backend.claimNext(this.clock());if(!job)return {status:"idle",message:"No approved research job is eligible."};
     try{
       const result=await this.runner(job.config);
