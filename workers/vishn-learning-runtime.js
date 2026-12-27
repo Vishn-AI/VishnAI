@@ -186,7 +186,22 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
-      if (url.pathname === "/research/jobs") {\n        try { return json({ job: this.researchScheduler.create(body) }, 201, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const jobAction = url.pathname.match(/^\\/research\\/jobs\\/([^/]+)\\/(approve|pause|resume|cancel)$/);\n      if (jobAction) {\n        const id = decodeURIComponent(jobAction[1]);\n        try { return json({ job: this.researchScheduler[jobAction[2]](id) }, 200, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const replayAction = url.pathname.match(/^\\/research\\/runs\\/([^/]+)\\/reproduce$/);\n      if (replayAction) {\n        try { return json(await this.researchScheduler.reproduce(decodeURIComponent(replayAction[1])), 200, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const researchActions = {
+      if (url.pathname === "/research/jobs") {
+        try { return json({ job: this.researchScheduler.create(body) }, 201, cors); }
+        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
+      const jobAction = url.pathname.match(/^\/research\/jobs\/([^/]+)\/(approve|pause|resume|cancel)$/);
+      if (jobAction) {
+        const id = decodeURIComponent(jobAction[1]);
+        try { return json({ job: this.researchScheduler[jobAction[2]](id) }, 200, cors); }
+        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
+      const replayAction = url.pathname.match(/^\/research\/runs\/([^/]+)\/reproduce$/);
+      if (replayAction) {
+        try { return json(await this.researchScheduler.reproduce(decodeURIComponent(replayAction[1])), 200, cors); }
+        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
+      const researchActions = {
         "/research/objectives": "createObjective",
         "/research/hypotheses": "registerHypothesis",
         "/research/sources": "recordSource",
