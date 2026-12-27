@@ -25,3 +25,5 @@ jobs:
         run: npx --yes wrangler@4 deploy --dry-run --config wrangler.learning.toml --outdir /tmp/vishn-learning-worker
       - name: Run core and integration tests
         run: npm test
+      - name: Execute VISHN-R001 benchmark
+        run: npm run research:r001
