@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from sandbox import validate_source
 from typing import Any
 
 try:
@@ -78,6 +79,7 @@ def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_
 
 
 def verify_candidate(source: str, timeout_s: float = 5.0, memory_limit_mb: int = 256) -> dict[str, Any]:
+    validate_source(source)
     with tempfile.TemporaryDirectory(prefix="vishn-candidate-") as tmp:
         candidate = Path(tmp) / "candidate.py"
         candidate.write_text(source, encoding="utf-8")
