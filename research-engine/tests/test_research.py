@@ -1,19 +1,34 @@
-import sys
+import sys, os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import pytest
 from sandbox import validate_source, CandidateRejected
 from synthesizer import synthesize
+from verifier import verify_candidate
 from memory_hdc import encode, poincare_distance, mps_compress
 
-def test_offline_synthesizer_returns_runnable_candidate():
+def test_offline_synthesizer_returns_runnable_candidate(monkeypatch):
+    monkeypatch.setenv("VISHN_OFFLINE","1")
     candidate=synthesize("test offline",count=1)[0]
     validate_source(candidate["code"])
     assert "def solve(" in candidate["code"]
 
-def test_sandbox_rejects_imports():
+def test_synthesized_fallback_passes_all_math_benchmarks(monkeypatch):
+    monkeypatch.setenv("VISHN_OFFLINE","1")
+    candidate=synthesize("multi-domain baseline",count=1)[0]
+    metrics=verify_candidate(candidate["code"])
+    assert metrics["passed"] is True
+    assert metrics["accuracy"]==1.0
+    assert metrics["deterministic"] is True
+    assert metrics["peak_ram_mb"]>0
+
+def test_sandbox_rejects_imports_and_reflection():
     with pytest.raises(CandidateRejected):
         validate_source("import subprocess\ndef solve(x): return {}")
+    with pytest.raises(CandidateRejected):
+        validate_source("x = ().__class__\ndef solve(x): return {}")
+    with pytest.raises(CandidateRejected):
+        validate_source("import importlib\ndef solve(x): return {}")
 
 def test_hdc_dimensions_and_determinism():
     a=encode({"x":1}); b=encode({"x":1})
@@ -24,6 +39,7 @@ def test_geometry_and_tensor_compression():
     x=encode("a").astype(float)/10000
     y=encode("b").astype(float)/10000
     assert poincare_distance(x,y)>=0
+    assert poincare_distance(x,y,curvature=0.5)>=0
     result=mps_compress([1,2,3,4],max_bond_dimension=4)
     assert result["sites"]>=1
     assert result["relative_error_estimate"]<1e-8
@@ -31,6 +47,6 @@ def test_geometry_and_tensor_compression():
 def test_directive_roundtrip(tmp_path,monkeypatch):
     import cowork
     monkeypatch.setattr(cowork,"DIRECTIVES",tmp_path/"DIRECTIVES.json")
-    item=cowork.add_directive("Explore spectral graph methods")
+    item=cowork.add_directive("Explore spectral graph methods",constraints=["keep deterministic"])
     assert item["status"]=="pending"
-    assert cowork.load()["directives"][0]["goal"]=="Explore spectral graph methods"
+    assert cowork.load()["directives"][0]["constraints"]==["keep deterministic"]
