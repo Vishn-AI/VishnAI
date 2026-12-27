@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 BLOCKED_IMPORTS={"os","subprocess","socket","shutil","pathlib","requests","urllib","ctypes","multiprocessing"}
-BLOCKED_CALLS={"eval","exec","compile","__import__","open","input"}
+BLOCKED_CALLS={"eval","exec","compile","__import__","open","input","getattr","setattr","delattr","globals","locals","vars","breakpoint"}
 BLOCKED_ATTRS={"system","popen","remove","unlink","rmdir","rmtree","write_text","write_bytes","mkdir","touch","replace","rename"}
 
 class CandidateRejected(ValueError): pass
