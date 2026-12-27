@@ -70,10 +70,45 @@ export class VishnLearningKernel extends DurableObject {
     });
   }
 
+  async runResearchCycle(input = {}) {
+    await this.ready;
+    const measured = this.engine.measureNativeCapabilities();
+    const openQuestions = Object.entries(measured.domains)
+      .map(([domain, result]) => ({
+        id: "capability-gap:" + domain,
+        question: "Investigate methods to improve native program-induction performance in " + domain,
+        severity: "medium",
+        metric: domain + ".current_policy_solve_rate",
+        baseline: result.current_policy_solve_rate,
+        target: Math.min(1, Number((result.current_policy_solve_rate + 0.05).toFixed(4))),
+        protocol: "Run the registered held-out seeded DSL evaluation for this domain; compare against the recorded baseline using the same task generator and report confidence intervals."
+      }))
+      .sort((a, b) => a.baseline - b.baseline)
+      .slice(0, 2);
+    const searchSources = createCrossrefSearch({ fetchImpl: globalThis.fetch, timeoutMs: 8000, minRelevance: 0.3 });
+    return runAutonomousResearchCycle({
+      cycle_id: input.cycle_id,
+      now: this.engine.nowIso(),
+      open_questions: [...openQuestions, ...(Array.isArray(input.open_questions) ? input.open_questions.slice(0, 4) : [])],
+      max_gaps: 2,
+      max_sources_per_gap: 2
+    }, {
+      searchSources,
+      persist: record => persistAutonomousResearchRecord(this.ctx.storage.sql, record)
+    });
+  }
+
   async scheduledTick() {
     await this.ready;
     const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-    return this.engine.tickScheduler({ allowExternalTraining });
+    const learning = await this.engine.tickScheduler({ allowExternalTraining });
+    let research;
+    try {
+      research = await this.runResearchCycle({ cycle_id: "scheduled-" + crypto.randomUUID() });
+    } catch (error) {
+      research = { status: "failed", error: String(error?.message || error).slice(0, 300) };
+    }
+    return { ...learning, autonomous_research: { status: research.status || "completed", cycle_id: research.cycle_id || null, gaps_discovered: research.gaps_discovered ?? 0, sources_retrieved: research.sources_retrieved ?? 0, error: research.error || null } };
   }
 
   async fetch(request) {
@@ -130,6 +165,13 @@ export class VishnLearningKernel extends DurableObject {
         active_policy: this.engine.store.getPolicy(),
         assessments: this.engine.store.state.capability_matrix.slice(-100),
         next_target: this.engine.getStatus().next_capability_target
+      }, 200, cors);
+    }
+
+    if (request.method === "GET" && url.pathname === "/research/autonomous") {
+      return json({
+        summary: getAutonomousResearchSummary(this.ctx.storage.sql),
+        sources: readAutonomousResearchSources(this.ctx.storage.sql, boundedInteger(url.searchParams.get("limit"), 20, 1, 50))
       }, 200, cors);
     }
 
