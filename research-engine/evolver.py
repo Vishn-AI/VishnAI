@@ -62,3 +62,12 @@ def train_lora(base_model:str, epochs:int=1)->dict[str,Any]:
     Trainer(model=model,args=args,train_dataset=TrajectoryDataset()).train()
     adapter=OUT/"lora_adapter"; model.save_pretrained(adapter); tokenizer.save_pretrained(adapter)
     return {"device":device,"examples":len(rows),"adapter":str(adapter)}
+
+if __name__=="__main__":
+    import argparse
+    parser=argparse.ArgumentParser(description="Train an optional PEFT LoRA adapter from verified research trajectories")
+    parser.add_argument("--base-model",required=True,help="Local model directory or explicitly permitted model ID")
+    parser.add_argument("--epochs",type=int,default=1)
+    args=parser.parse_args()
+    if args.epochs<1 or args.epochs>10: parser.error("--epochs must be between 1 and 10")
+    print(json.dumps(train_lora(args.base_model,args.epochs),indent=2))
