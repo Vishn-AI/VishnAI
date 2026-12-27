@@ -48,6 +48,10 @@ def similarity(left: np.ndarray, right: np.ndarray) -> float:
 
 def poincare_project(vector: np.ndarray, epsilon: float = 1e-5, curvature: float = 1.0) -> np.ndarray:
     """Project a Euclidean vector strictly inside the unit Poincare ball."""
+    if not np.isfinite(curvature) or curvature <= 0:
+        raise ValueError("curvature must be positive and finite")
+    if not 0 < epsilon < 1:
+        raise ValueError("epsilon must be between zero and one")
     value = np.asarray(vector, dtype=np.float64)
     norm = np.linalg.norm(value)
     if not np.isfinite(norm):
@@ -67,8 +71,9 @@ def poincare_distance(left: np.ndarray, right: np.ndarray, epsilon: float = 1e-1
         raise ValueError("embedding dimensions differ")
     nx2, ny2 = float(x @ x), float(y @ y)
     delta2 = float((x - y) @ (x - y))
-    argument = 1.0 + 2.0 * delta2 / max(epsilon, (1.0 - nx2) * (1.0 - ny2))
-    return float(np.arccosh(max(1.0, argument)))
+    denominator = max(epsilon, (1.0 - curvature * nx2) * (1.0 - curvature * ny2))
+    argument = 1.0 + 2.0 * curvature * delta2 / denominator
+    return float(np.arccosh(max(1.0, argument)) / np.sqrt(curvature))
 
 
 def mps_compress(vector: np.ndarray, physical_dimension: int = 2, max_bond_dimension: int = 16) -> dict[str, Any]:
