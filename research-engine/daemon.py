@@ -104,7 +104,7 @@ def run_cycle(offline=False):
                     "hypothesis":candidate["hypothesis"],"rationale":candidate["rationale"]}
             if accepted:
                 evaluated.append(result)
-                memory.add("winner",{"candidate":name,"sha256":digest,"metrics":metrics})
+                memory.add("hypothesis",{"candidate":name,"sha256":digest,"metrics":metrics,"status":"baseline_improvement"})
             else:
                 failures.append(f"{name}: failed correctness/determinism checks")
                 memory.add("failure",{"candidate":name,"sha256":digest,"metrics":metrics})
@@ -119,6 +119,7 @@ def run_cycle(offline=False):
     frontier=pareto_frontier([{"name":"baseline",**baseline}]+[{"name":x["name"],**x["metrics"]} for x in evaluated])
     winners=[x for x in evaluated if any(p["name"]==x["name"] for p in frontier)]
     for winner in winners:
+        memory.add("winner",{"candidate":winner["name"],"sha256":winner["sha256"],"metrics":winner["metrics"]})
         safe_name="".join(c for c in winner["name"] if c.isalnum() or c in "_-")[:48] or "candidate"
         (ARTIFACTS/(safe_name+".py")).write_text(winner["source"],encoding="utf-8")
     fast_evolve([{"candidate_name":x["name"],"metrics":x["metrics"]} for x in winners])
