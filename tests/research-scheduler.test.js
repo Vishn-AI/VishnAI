@@ -36,3 +36,11 @@ test("interrupted jobs recover without rerunning an already persisted attempt",a
  backend.saveRun({id:"rrun_saved",job_id:j.id,config:j.config,config_sha256:"c",result:{metrics:[{score:1}]},result_sha256:"saved-hash",status:"completed",created_at:"2024-01-01T00:00:01.000Z"});
  const result=await s.tick();assert.equal(result.status,"idle");assert.equal(calls,0);assert.equal(s.list()[0].status,"completed");
 });
+
+test("recovery counts the interrupted repeat against the approved run budget",async()=>{
+ const backend=new MemoryResearchJobBackend();const s=new PersistentResearchScheduler({backend,runner});
+ const j=s.create({question:"Recover a second approved repeat",scope:"Budget accounting test.",budget_runs:2});
+ backend.update(j.id,{status:"running",runs_used:1,started_at:"2024-01-01T00:00:00.000Z"});
+ backend.saveRun({id:"rrun_repeat",job_id:j.id,config:j.config,config_sha256:"c",result:{metrics:[{score:1}]},result_sha256:"saved-hash",status:"completed",created_at:"2024-01-01T00:00:01.000Z"});
+ await s.tick();assert.equal(s.list()[0].runs_used,2);assert.equal(s.list()[0].status,"completed");
+});
