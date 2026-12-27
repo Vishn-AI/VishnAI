@@ -1,9 +1,14 @@
-name: Vishn bounded research cycle
+name: Vishn bounded research and operations checks
 
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "research-engine/**"
+      - "ops/**"
+      - ".github/workflows/evolve.yml"
 
 permissions:
   contents: write
@@ -13,9 +18,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  research:
+  operations-build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ops/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+
+  research:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,11 +54,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r research-engine/requirements.txt
+      - name: Compile research engine
+        run: python -m compileall -q research-engine
       - name: Run bounded experiments
         working-directory: research-engine
         env:
           VISHN_ALLOW_GIT_COMMIT: "1"
         run: python daemon.py
+      - name: Export edge bundle
+        working-directory: research-engine
+        run: python distiller.py
       - name: Upload experiment report
         if: always()
         uses: actions/upload-artifact@v4
