@@ -22,11 +22,13 @@ except ImportError:  # Windows
 
 ROOT = Path(__file__).resolve().parent
 BENCHMARKS = [
-    {"input": {"values": [3, 1, 2, 2, 5]}, "expected": {"values": [1, 2, 2, 3, 5]}},
-    {"input": {"values": []}, "expected": {"values": []}},
-    {"input": {"values": [9, -1, 0]}, "expected": {"values": [-1, 0, 9]}},
+    {"input": {"operation":"sort","values":[3,1,2,2,5]}, "expected":{"values":[1,2,2,3,5]}},
+    {"input": {"operation":"sort","values":[]}, "expected":{"values":[]}},
+    {"input": {"operation":"dot_product","left":[1,2,3],"right":[4,5,6]}, "expected":{"value":32}},
+    {"input": {"operation":"matrix_multiply","left":[[1,2],[3,4]],"right":[[5,6],[7,8]]}, "expected":{"matrix":[[19,22],[43,50]]}},
+    {"input": {"operation":"poincare_distance","left":[0.0,0.0],"right":[0.2,0.1],"curvature":1.0}, "expected":{"distance":0.454899072012}},
+    {"input": {"operation":"hdc_similarity","left":[1,-1,1,-1],"right":[1,1,1,-1]}, "expected":{"similarity":0.75}},
 ]
-
 
 def _child(candidate: Path, payload: dict[str, Any]) -> dict[str, Any]:
     namespace: dict[str, Any] = {}
