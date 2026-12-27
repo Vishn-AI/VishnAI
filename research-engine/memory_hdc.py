@@ -88,27 +88,21 @@ def mps_compress(vector: np.ndarray, physical_dimension: int = 2, max_bond_dimen
     padded[:data.size] = data
     tensor = padded.reshape([physical_dimension] * sites)
     cores: list[list] = []
+    discarded_energy = 0.0
     left_bond = 1
     remainder = tensor
     for _ in range(sites - 1):
         remainder = remainder.reshape(left_bond * physical_dimension, -1)
         u, singular, vh = np.linalg.svd(remainder, full_matrices=False)
         rank = min(max_bond_dimension, len(singular))
+        discarded_energy += float(np.sum(np.square(singular[rank:])))
         u, singular, vh = u[:, :rank], singular[:rank], vh[:rank, :]
         cores.append(u.reshape(left_bond, physical_dimension, rank).tolist())
         remainder = singular[:, None] * vh
         left_bond = rank
     cores.append(remainder.reshape(left_bond, physical_dimension, 1).tolist())
-    reconstructed = np.asarray(padded)
-    for core in cores:
-        reconstructed = reconstructed  # core tensors are exported for downstream contraction
-    # Frobenius truncation error from discarded singular values at each split.
-    # The accumulated discarded energy is bounded by the sum of local tails.
-    total_energy = float(np.dot(data, data))
-    discarded_energy = max(0.0, float(np.dot(padded, padded)) - min(
-        float(np.dot(padded, padded)),
-        sum(float(np.sum(np.square(np.asarray(core)))) for core in cores)
-    ))
+    # Sum of squared singular values discarded at each TT-SVD split.
+    total_energy = float(np.dot(padded, padded))
     relative_error = float(np.sqrt(discarded_energy / max(1e-24, total_energy)))
     return {"physical_dimension": physical_dimension, "sites": sites,
             "max_bond_dimension": max_bond_dimension, "cores": cores,
