@@ -21,7 +21,7 @@ BASELINE='''def solve(input_data):
 
 def append_record(record):
     DATASET.parent.mkdir(parents=True,exist_ok=True)
-    with DATASET.open("a",encoding="utf-8") as handle: handle.write(json.dumps(record,sort_keys=True,ensure_ascii=False)+"\\n")
+    with DATASET.open("a",encoding="utf-8") as handle: handle.write(json.dumps(record,sort_keys=True,ensure_ascii=False)+"\n")
 
 def git(*args,check=True):
     return subprocess.run(["git","-C",str(REPO),*args],check=check,capture_output=True,text=True)
@@ -36,7 +36,7 @@ def update_frontier(report, failures, questions):
     lines += ["","## Verified discoveries",""] + ([f"- {x}" for x in report["winners"]] or ["- No new Pareto improvement this cycle."])
     lines += ["","## Failed hypotheses",""] + ([f"- {x}" for x in failures[-12:]] or ["- None recorded this cycle."])
     lines += ["","## Open questions",""] + ([f"- {x}" for x in questions] or ["- Which benchmark families should be added next?","- Can a new algorithm improve latency without increasing peak memory?"])
-    (ROOT/"FRONTIER.md").write_text("\\n".join(lines)+"\\n",encoding="utf-8")
+    (ROOT/"FRONTIER.md").write_text("\n".join(lines)+"\n",encoding="utf-8")
 
 def git_commit_artifacts():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("VISHN_ALLOW_GIT_COMMIT")!="1": return False
@@ -109,7 +109,7 @@ def run_cycle(offline=False):
         data=load_directives()
         for d in data.get("directives",[]):
             if d.get("status")=="pending": d["status"]="evaluated"; d["evaluated_at"]=timestamp
-        (ROOT/"DIRECTIVES.json").write_text(json.dumps(data,indent=2)+"\\n",encoding="utf-8")
+        (ROOT/"DIRECTIVES.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
     report["committed"]=git_commit_artifacts()
     return report
 
