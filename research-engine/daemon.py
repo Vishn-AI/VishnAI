@@ -1,8 +1,7 @@
 """Scheduled, bounded research cycle. Never edits live runtime source.
 
-The candidate search is deliberately deterministic and template-bounded. Winners
-are stored as experiment artefacts and JSONL evidence; promotion to production code
-requires a reviewed change. The workflow commits only those artefacts.
+The candidate search is deterministic and template-bounded. Winners are stored as
+experiment artefacts and JSONL evidence; promotion to production requires review.
 """
 from __future__ import annotations
 
@@ -10,7 +9,6 @@ import hashlib
 import json
 import os
 import subprocess
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,6 +16,7 @@ from memory_hdc import AssociativeMemory
 from verifier import pareto_frontier, verify_candidate
 
 ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
 DATASET = ROOT / "evolution_dataset.jsonl"
 ARTIFACTS = ROOT / "artifacts"
 BASELINE = """def solve(input_data):
@@ -43,6 +42,11 @@ CANDIDATES = {
 }
 
 
+def git(*args: str, check: bool = True):
+    return subprocess.run(["git", "-C", str(REPO), *args], check=check,
+                          capture_output=True, text=True)
+
+
 def append_record(record: dict) -> None:
     DATASET.parent.mkdir(parents=True, exist_ok=True)
     with DATASET.open("a", encoding="utf-8") as handle:
@@ -52,14 +56,15 @@ def append_record(record: dict) -> None:
 def git_commit_artifacts(message: str) -> bool:
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("VISHN_ALLOW_GIT_COMMIT") != "1":
         return False
-    subprocess.run(["git", "config", "user.name", "vishn-research-bot"], check=True)
-    subprocess.run(["git", "config", "user.email", "vishn-research-bot@users.noreply.github.com"], check=True)
-    subprocess.run(["git", "add", "research-engine/evolution_dataset.jsonl", "research-engine/artifacts", "research-engine/data"], check=True)
-    staged = subprocess.run(["git", "diff", "--cached", "--quiet"])
+    git("config", "user.name", "vishn-research-bot")
+    git("config", "user.email", "vishn-research-bot@users.noreply.github.com")
+    git("add", "research-engine/evolution_dataset.jsonl",
+        "research-engine/artifacts", "research-engine/data")
+    staged = git("diff", "--cached", "--quiet", check=False)
     if staged.returncode == 0:
         return False
-    subprocess.run(["git", "commit", "-m", message], check=True)
-    subprocess.run(["git", "push"], check=True)
+    git("commit", "-m", message)
+    git("push")
     return True
 
 
@@ -71,14 +76,16 @@ def run_cycle() -> dict:
     evaluated = []
     for name, source in CANDIDATES.items():
         digest = hashlib.sha256(source.encode()).hexdigest()
-        remembered = memory.recall({"candidate": name, "sha256": digest}, limit=3)
-        if any(item["content"].get("sha256") == digest for item in remembered):
+        if any(item["content"].get("sha256") == digest
+               for item in memory.recall({"candidate": name, "sha256": digest}, limit=10)):
             continue
         try:
             metrics = verify_candidate(source)
             result = {"name": name, "sha256": digest, "metrics": metrics, "source": source}
-            if metrics["passed"] and (name == "builtin_sorted" or
-               metrics["latency_ms"] < baseline_metrics["latency_ms"]):
+            accepted = metrics["passed"] and (
+                name == "builtin_sorted" or metrics["latency_ms"] < baseline_metrics["latency_ms"]
+            )
+            if accepted:
                 evaluated.append(result)
                 memory.add("winner", {"candidate": name, "sha256": digest, "metrics": metrics})
             else:
@@ -86,7 +93,7 @@ def run_cycle() -> dict:
             append_record({
                 "instruction": "research_experiment",
                 "input": {"candidate": name, "hypothesis": "A bounded sorting implementation can preserve exact output while improving measured runtime."},
-                "output": {"metrics": metrics, "accepted": result in evaluated},
+                "output": {"metrics": metrics, "accepted": accepted},
                 "reasoning": "Deterministic benchmark comparison; no model-generated rationale.",
                 "timestamp": timestamp
             })
@@ -98,8 +105,7 @@ def run_cycle() -> dict:
                                [{"name": item["name"], **item["metrics"]} for item in evaluated])
     winners = [item for item in evaluated if any(p["name"] == item["name"] for p in frontier)]
     for winner in winners:
-        target = ARTIFACTS / (winner["name"] + ".py")
-        target.write_text(winner["source"], encoding="utf-8")
+        (ARTIFACTS / (winner["name"] + ".py")).write_text(winner["source"], encoding="utf-8")
     memory.save()
     report = {"timestamp": timestamp, "baseline": baseline_metrics,
               "evaluated": len(CANDIDATES), "winners": [w["name"] for w in winners],
@@ -110,4 +116,5 @@ def run_cycle() -> dict:
 
 
 if __name__ == "__main__":
+    import sys
     print(json.dumps(run_cycle(), indent=2))
