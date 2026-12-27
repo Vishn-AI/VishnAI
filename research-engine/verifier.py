@@ -47,7 +47,11 @@ def _worker(candidate: str, payload: str, output: str, memory_limit_mb: int) -> 
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
         resource.setrlimit(resource.RLIMIT_CPU, (3, 3))
     result = _child(Path(candidate), json.loads(payload))
-    Path(output).write_text(json.dumps(result, sort_keys=True), encoding="utf-8")
+    peak_rss_mb = 0
+    if resource is not None:
+        usage = resource.getrusage(resource.RUSAGE_SELF)
+        peak_rss_mb = int(usage.ru_maxrss / (1024 if sys.platform != "darwin" else 1024 * 1024))
+    Path(output).write_text(json.dumps({"result": result, "peak_rss_mb": peak_rss_mb}, sort_keys=True), encoding="utf-8")
 
 
 def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_limit_mb: int) -> tuple[dict[str, Any], float, int]:
@@ -67,13 +71,8 @@ def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_
         elapsed_ms = (time.perf_counter() - start) * 1000
         if proc.returncode != 0 or not output.exists():
             raise RuntimeError((proc.stderr or proc.stdout or "candidate process failed")[-2000:])
-        peak_rss_mb = 0
-        if resource is not None:
-            # Child max RSS is not exposed portably by subprocess; report process peak
-            # only when the platform provides RUSAGE_CHILDREN.
-            usage = resource.getrusage(resource.RUSAGE_CHILDREN)
-            peak_rss_mb = int(usage.ru_maxrss / (1024 if sys.platform != "darwin" else 1024 * 1024))
-        measured = json.loads(output.read_text(encoding="utf-8"))\n        return measured["result"], elapsed_ms, int(measured.get("peak_rss_mb", peak_rss_mb))
+        measured = json.loads(output.read_text(encoding="utf-8"))
+        return measured["result"], elapsed_ms, int(measured.get("peak_rss_mb", 0))
 
 
 def verify_candidate(source: str, timeout_s: float = 5.0, memory_limit_mb: int = 256) -> dict[str, Any]:
