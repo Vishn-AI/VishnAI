@@ -25,6 +25,8 @@ def validate_source(source: str) -> None:
                 raise CandidateRejected("blocked attribute call: "+node.func.attr)
         if isinstance(node,ast.Name) and node.id.startswith("__"):
             raise CandidateRejected("dunder identifiers are forbidden")
+        if isinstance(node,ast.Attribute) and node.attr.startswith("__"):
+            raise CandidateRejected("dunder attribute access is forbidden")
 
 def run_candidate(source: str, payload: dict[str,Any], timeout_s: int=5, memory_mb: int=256) -> dict[str,Any]:
     validate_source(source)
