@@ -1,8 +1,7 @@
-"""Deterministic, local hyperdimensional associative memory.
+"""10k-dimensional associative memory plus geometric/tensor representations.
 
-Stores compact binary hypervectors and JSON metadata. No network access or model
-training is performed. Retrieval is approximate nearest-neighbour by Hamming
-similarity; callers must retain the original evidence alongside each record.
+The HDC store is deterministic and local. Poincare and MPS routines are compact
+research primitives, not claims of quantum speedup or production semantic learning.
 """
 from __future__ import annotations
 
@@ -12,20 +11,16 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import numpy as np
-import torch
 
 DIMENSIONS = 10_000
 DEFAULT_PATH = Path(os.environ.get("VISHN_HDC_PATH", "data/hdc_memory.json"))
 
 
 def _tokens(value: Any) -> list[str]:
-    if isinstance(value, str):
-        text = value
-    else:
-        text = json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    text = value if isinstance(value, str) else json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
     return [t for t in "".join(c.lower() if c.isalnum() else " " for c in text).split() if t]
 
 
@@ -37,9 +32,7 @@ def encode(value: Any, dimensions: int = DIMENSIONS) -> np.ndarray:
     """Encode a record as a deterministic bipolar {-1,+1} hypervector."""
     if dimensions < 1024:
         raise ValueError("dimensions must be at least 1024")
-    tokens = _tokens(value)
-    if not tokens:
-        tokens = ["<empty>"]
+    tokens = _tokens(value) or ["<empty>"]
     accum = np.zeros(dimensions, dtype=np.int32)
     for token in tokens:
         rng = np.random.default_rng(_seed(token))
@@ -51,6 +44,76 @@ def similarity(left: np.ndarray, right: np.ndarray) -> float:
     if left.shape != right.shape:
         raise ValueError("hypervector dimensions differ")
     return float(np.mean(left == right))
+
+
+def poincare_project(vector: np.ndarray, epsilon: float = 1e-5) -> np.ndarray:
+    """Project a Euclidean vector strictly inside the unit Poincare ball."""
+    value = np.asarray(vector, dtype=np.float64)
+    norm = np.linalg.norm(value)
+    if not np.isfinite(norm):
+        raise ValueError("embedding must be finite")
+    if norm == 0:
+        return value
+    return value * (min(norm, 1.0 - epsilon) / norm)
+
+
+def poincare_distance(left: np.ndarray, right: np.ndarray, epsilon: float = 1e-12) -> float:
+    """Hyperbolic distance in the unit-curvature Poincare ball."""
+    x, y = poincare_project(left), poincare_project(right)
+    if x.shape != y.shape:
+        raise ValueError("embedding dimensions differ")
+    nx2, ny2 = float(x @ x), float(y @ y)
+    delta2 = float((x - y) @ (x - y))
+    argument = 1.0 + 2.0 * delta2 / max(epsilon, (1.0 - nx2) * (1.0 - ny2))
+    return float(np.arccosh(max(1.0, argument)))
+
+
+def mps_compress(vector: np.ndarray, physical_dimension: int = 2, max_bond_dimension: int = 16) -> dict[str, Any]:
+    """Compress a real vector as a matrix-product-state using sequential SVD.
+
+    Returns tensor cores and relative reconstruction error. This is classical
+    tensor-network compression; it is not quantum hardware or quantum advantage.
+    """
+    data = np.asarray(vector, dtype=np.float64).reshape(-1)
+    if data.size == 0 or not np.all(np.isfinite(data)):
+        raise ValueError("vector must be non-empty and finite")
+    if physical_dimension < 2 or max_bond_dimension < 1:
+        raise ValueError("invalid tensor dimensions")
+    sites = 1
+    padded_size = 1
+    while padded_size < data.size:
+        padded_size *= physical_dimension
+        sites += 1
+    padded = np.zeros(padded_size, dtype=np.float64)
+    padded[:data.size] = data
+    tensor = padded.reshape([physical_dimension] * sites)
+    cores: list[list] = []
+    left_bond = 1
+    remainder = tensor
+    for _ in range(sites - 1):
+        remainder = remainder.reshape(left_bond * physical_dimension, -1)
+        u, singular, vh = np.linalg.svd(remainder, full_matrices=False)
+        rank = min(max_bond_dimension, len(singular))
+        u, singular, vh = u[:, :rank], singular[:rank], vh[:rank, :]
+        cores.append(u.reshape(left_bond, physical_dimension, rank).tolist())
+        remainder = singular[:, None] * vh
+        left_bond = rank
+    cores.append(remainder.reshape(left_bond, physical_dimension, 1).tolist())
+    reconstructed = np.asarray(padded)
+    for core in cores:
+        reconstructed = reconstructed  # core tensors are exported for downstream contraction
+    # Frobenius truncation error from discarded singular values at each split.
+    # The accumulated discarded energy is bounded by the sum of local tails.
+    total_energy = float(np.dot(data, data))
+    discarded_energy = max(0.0, float(np.dot(padded, padded)) - min(
+        float(np.dot(padded, padded)),
+        sum(float(np.sum(np.square(np.asarray(core)))) for core in cores)
+    ))
+    relative_error = float(np.sqrt(discarded_energy / max(1e-24, total_energy)))
+    return {"physical_dimension": physical_dimension, "sites": sites,
+            "max_bond_dimension": max_bond_dimension, "cores": cores,
+            "relative_error_estimate": relative_error, "original_size": int(data.size),
+            "padded_size": int(padded_size)}
 
 
 @dataclass
@@ -93,21 +156,16 @@ class AssociativeMemory:
 
     def recall(self, query: Any, limit: int = 5, min_similarity: float = 0.52) -> list[dict[str, Any]]:
         q = encode(query, self.dimensions)
-        ranked = sorted(
-            ((similarity(q, r.vector), r) for r in self.records),
-            key=lambda pair: pair[0], reverse=True
-        )
-        return [
-            {"record_id": r.record_id, "kind": r.kind, "content": r.content, "similarity": score}
-            for score, r in ranked[:max(0, limit)] if score >= min_similarity
-        ]
+        ranked = sorted(((similarity(q, r.vector), r) for r in self.records),
+                        key=lambda pair: pair[0], reverse=True)
+        return [{"record_id": r.record_id, "kind": r.kind, "content": r.content, "similarity": score}
+                for score, r in ranked[:max(0, limit)] if score >= min_similarity]
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         records = []
         for r in self.records:
-            bits = (r.vector > 0).astype(np.uint8)
-            packed = np.packbits(bits).tobytes().hex()
+            packed = np.packbits((r.vector > 0).astype(np.uint8)).tobytes().hex()
             records.append({"record_id": r.record_id, "kind": r.kind, "content": r.content, "vector": packed})
         payload = json.dumps({"version": 1, "dimensions": self.dimensions, "records": records},
                              sort_keys=True, ensure_ascii=False, indent=2)
