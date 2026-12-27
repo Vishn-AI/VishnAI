@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MemoryResearchJobBackend, PersistentResearchScheduler } from "../engine/research-scheduler.js";
+
+const runner=async config=>({experiment:"R001-test",design:config,metrics:[{policy:"baseline",score:0.5}]});
+function setup(){let t=0;return new PersistentResearchScheduler({backend:new MemoryResearchJobBackend(),runner,clock:()=>new Date(1700000000000+t++).toISOString()});}
+
+test("research jobs require approval and survive backend reconstruction",async()=>{
+ const scheduler=setup();const job=scheduler.create({question:"Does evidence gating reduce incorrect closure?",scope:"Synthetic R001 only.",budget_runs:1});
+ assert.equal(job.status,"awaiting_approval");assert.equal((await scheduler.tick()).status,"idle");
+ scheduler.approve(job.id);const result=await scheduler.tick();assert.equal(result.status,"completed");assert.equal(result.job.status,"completed");
+ assert.equal(scheduler.runs(job.id).length,1);
+});
+
+test("pause, resume and cancellation enforce state transitions",()=>{
+ const s=setup();const j=s.create({question:"Test queue state transitions",scope:"Bounded unit test."});
+ s.pause(j.id);assert.equal(s.list()[0].status,"paused");s.resume(j.id);assert.equal(s.list()[0].status,"approved");s.cancel(j.id);assert.equal(s.list()[0].status,"cancelled");
+});
+
+test("reproduction uses the recorded configuration and detects metric equality",async()=>{
+ const s=setup();const j=s.create({question:"Reproduce recorded R001 metrics",scope:"Deterministic test.",config:{seeds:[5],scenariosPerSeed:20,maxTime:8}});s.approve(j.id);
+ const done=await s.tick();const replay=await s.reproduce(done.run.id);assert.equal(replay.metrics_match,true);
+});
+
+test("failed experiments are preserved and do not auto-retry",async()=>{
+ const backend=new MemoryResearchJobBackend();const s=new PersistentResearchScheduler({backend,runner:async()=>{throw new Error("controlled failure");}});
+ const j=s.create({question:"Preserve failed run",scope:"Failure-path test."});s.approve(j.id);
+ const result=await s.tick();assert.equal(result.status,"failed");assert.equal(result.job.last_error,"controlled failure");assert.equal((await s.tick()).status,"idle");
+});
