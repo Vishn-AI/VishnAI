@@ -1,0 +1,6 @@
+torch
+torch-hd
+numpy
+scipy
+requests
+pydantic
