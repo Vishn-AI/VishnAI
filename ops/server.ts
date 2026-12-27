@@ -71,14 +71,16 @@ app.post("/api/finops/aws-costs",async(request,reply)=>{
   try{return {provider:"aws-cost-explorer",rows:await fetchAwsMonthlyCosts({...body.data,region:env.AWS_REGION}),mode:"read_only_cost_data"}}
   catch(error){return reply.code(502).send({error:error instanceof Error?error.message:"AWS Cost Explorer request failed"})}
 });
-app.post("/api/recovery/stripe-invoices",async(_request,reply)=>{
+app.post("/api/recovery/stripe-invoices",async(request,reply)=>{
+  const body=z.object({tenantId:z.string().min(1).max(128)}).safeParse(request.body);
+  if(!body.success)return reply.code(400).send({error:body.error.flatten()});
   if(!env.STRIPE_SECRET_KEY)return reply.code(503).send({error:"STRIPE_SECRET_KEY is not configured"});
   try{
     const invoices=await fetchStripeOpenInvoices(env.STRIPE_SECRET_KEY);
-    const drafts=buildRecoveryDrafts(invoices.filter(i=>i.dueDate).map(i=>({
+    const drafts=buildRecoveryDrafts(invoices.filter(i=>i.dueDate&&i.customerEmail).map(i=>({
       tenantId:body.data.tenantId,invoiceId:i.id,customerName:i.customerName||"Customer",
-      recipientEmail:i.customerEmail,amount:i.amountDue,currency:i.currency,
-      dueDate:i.dueDate,status:i.status==="open"?"open":"paid"
+      recipientEmail:i.customerEmail!,amount:i.amountDue,currency:i.currency,
+      dueDate:i.dueDate!,status:i.status==="open"?"open":"paid"
     })));
     const approvalIds=drafts.map(d=>ledger.createApproval(d.tenantId,"invoice_recovery_draft",d));
     return {invoicesSeen:invoices.length,drafts,approvalIds,dispatchEnabled:false};
