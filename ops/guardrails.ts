@@ -38,18 +38,16 @@ export class Guardrails {
   evaluate(input: unknown): Decision {
     const parsed = PolicyInput.safeParse(input);
     const auditId = randomUUID();
-    if (!parsed.success) {
-      return this.audit(auditId, "invalid", "reject", parsed.error.message, input);
-    }
+    if (!parsed.success) return this.audit(auditId, "invalid", "reject", parsed.error.message, input);
     const p = parsed.data;
     let allowed = false;
     let requiresApproval = true;
     let reason = "No policy matched.";
 
     if (p.action === "ledger_write") {
-      allowed = p.amountUsd > 0;
-      requiresApproval = false;
-      reason = allowed ? "Positive, evidence-backed ledger entries may be recorded; this does not initiate a charge." : "Ledger amount must be positive.";
+      allowed = p.amountUsd > 0 && p.amountUsd <= 100_000;
+      requiresApproval = true;
+      reason = allowed ? "Positive ledger entry is within the limit; named human verification is required. No payment is charged." : "Ledger amount must be positive and no greater than USD 100,000.";
     } else if (p.action === "invoice_email") {
       const allow = p.recipient ? this.db.prepare(
         "SELECT 1 FROM tenant_allowlist WHERE tenant_id=? AND action=? AND target=?"
@@ -63,15 +61,11 @@ export class Guardrails {
       ).get(p.tenantId, p.action, p.resourceId) : undefined;
       allowed = Boolean(allow) && p.monthlySavingsUsd >= 10 && p.monthlySavingsUsd <= 100_000;
       requiresApproval = true;
-      reason = allowed ? "Resource is allowlisted and savings estimate is within bounded policy; no destructive action is authorised by this evaluation." : "Resource is not allowlisted or savings estimate is outside policy.";
+      reason = allowed ? "Resource is allowlisted and savings estimate is bounded; this does not authorise destructive execution." : "Resource is not allowlisted or savings estimate is outside policy.";
     }
 
-    if (p.dryRun) {
-      return this.audit(auditId, p.tenantId, allowed ? "dry_run_valid" : "reject", reason, p);
-    }
-    if (requiresApproval && !p.approvedBy) {
-      return this.audit(auditId, p.tenantId, "approval_required", reason, p);
-    }
+    if (p.dryRun) return this.audit(auditId, p.tenantId, allowed ? "dry_run_valid" : "reject", reason, p);
+    if (requiresApproval && !p.approvedBy) return this.audit(auditId, p.tenantId, "approval_required", reason, p);
     return this.audit(auditId, p.tenantId, allowed ? "approved_for_review" : "reject", reason, p);
   }
 
