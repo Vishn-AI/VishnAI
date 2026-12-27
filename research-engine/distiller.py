@@ -12,7 +12,11 @@ from memory_hdc import AssociativeMemory
 def export_bundle(output: Path, memory_path: Path, artifacts_path: Path) -> dict:
     memory = AssociativeMemory(memory_path)
     modules = []
+    report_path = artifacts_path / "latest-report.json"
+    verified_names = set(json.loads(report_path.read_text(encoding="utf-8")).get("winners", [])) if report_path.exists() else set()
     for source in sorted(artifacts_path.glob("*.py")):
+        if source.stem not in verified_names:
+            continue
         code = source.read_text(encoding="utf-8")
         modules.append({"name": source.stem, "sha256": hashlib.sha256(code.encode()).hexdigest(), "source": code})
     bundle = {

@@ -6,6 +6,7 @@ from sandbox import validate_source, CandidateRejected
 from synthesizer import synthesize
 from verifier import verify_candidate
 from memory_hdc import encode, poincare_distance, poincare_project, mps_compress
+from daemon import is_material_improvement
 
 def test_offline_synthesizer_returns_runnable_candidate(monkeypatch):
     monkeypatch.setenv("VISHN_OFFLINE","1")
@@ -56,3 +57,12 @@ def test_directive_roundtrip(tmp_path,monkeypatch):
     item=cowork.add_directive("Explore spectral graph methods",constraints=["keep deterministic"])
     assert item["status"]=="pending"
     assert cowork.load()["directives"][0]["constraints"]==["keep deterministic"]
+
+
+def test_control_baseline_is_not_a_research_improvement():
+    baseline={"passed":True,"accuracy":1.0,"latency_ms":100.0,"peak_ram_mb":100}
+    assert not is_material_improvement(baseline,baseline)
+    assert not is_material_improvement({**baseline,"latency_ms":95.0},baseline)
+    assert is_material_improvement({**baseline,"latency_ms":89.0},baseline)
+    assert is_material_improvement({**baseline,"peak_ram_mb":89},baseline)
+    assert not is_material_improvement({**baseline,"latency_ms":89.0,"peak_ram_mb":120},baseline)

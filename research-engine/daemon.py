@@ -44,6 +44,19 @@ def append_record(record):
 def git(*args,check=True):
     return subprocess.run(["git","-C",str(REPO),*args],check=check,capture_output=True,text=True)
 
+def is_material_improvement(metrics, baseline):
+    """Require correctness plus a repeatable 10% gain without a material regression."""
+    if not metrics.get("passed") or not baseline.get("passed"):
+        return False
+    if metrics.get("accuracy", 0) < baseline.get("accuracy", 0):
+        return False
+    baseline_latency=max(float(baseline.get("latency_ms", 0)), 1e-9)
+    baseline_ram=max(int(baseline.get("peak_ram_mb", 0)), 1)
+    latency_ratio=float(metrics.get("latency_ms", float("inf"))) / baseline_latency
+    ram_ratio=float(metrics.get("peak_ram_mb", float("inf"))) / baseline_ram
+    return (latency_ratio <= 0.90 and ram_ratio <= 1.05) or (ram_ratio <= 0.90 and latency_ratio <= 1.05)
+
+
 def update_frontier(report, failures, questions):
     lines=["# Vishn Research Frontier","",f"Last cycle: {report['timestamp']}","",
       "## Current Pareto frontier","",
@@ -85,12 +98,15 @@ def run_cycle(offline=False):
     if state_path.exists():
         knowledge.append({"kind":"evolution_priors","content":json.loads(state_path.read_text(encoding="utf-8"))})
     candidates=synthesize(goal,knowledge,count=3)
-    candidates=[{"hypothesis":"Reference implementation baseline.","rationale":"Control.","candidate_name":"baseline","code":BASELINE}]+candidates
     baseline=verify_candidate(BASELINE)
     evaluated=[]; failures=[]
+    baseline_digest=hashlib.sha256(BASELINE.encode()).hexdigest()
     for candidate in candidates:
         name=candidate["candidate_name"]
         digest=hashlib.sha256(candidate["code"].encode()).hexdigest()
+        if name == "baseline" or digest == baseline_digest:
+            failures.append(f"{name}: rejected because the reference control is not a research candidate")
+            continue
         if any(r["content"].get("sha256")==digest for r in memory.recall({"sha256":digest},limit=20)):
             continue
         try:
@@ -99,14 +115,14 @@ def run_cycle(offline=False):
             metrics=verify_candidate(candidate["code"])
             candidate_vector={"loss":metrics["loss"],"peak_ram_mb":metrics["peak_ram_mb"],"latency_ms":metrics["latency_ms"]}
             baseline_vector={"loss":baseline["loss"],"peak_ram_mb":baseline["peak_ram_mb"],"latency_ms":baseline["latency_ms"]}
-            accepted=metrics["passed"] and not dominates(baseline_vector,candidate_vector) and any(candidate_vector[k] < baseline_vector[k] for k in candidate_vector)
+            accepted=is_material_improvement(metrics,baseline)
             result={"name":name,"sha256":digest,"metrics":metrics,"source":candidate["code"],
                     "hypothesis":candidate["hypothesis"],"rationale":candidate["rationale"]}
             if accepted:
                 evaluated.append(result)
                 memory.add("hypothesis",{"candidate":name,"sha256":digest,"metrics":metrics,"status":"baseline_improvement"})
             else:
-                failures.append(f"{name}: failed correctness/determinism checks")
+                failures.append(f"{name}: no reproducible material improvement over the control baseline")
                 memory.add("failure",{"candidate":name,"sha256":digest,"metrics":metrics})
             append_record({"instruction":"verified_research_trajectory","input":{"hypothesis":candidate["hypothesis"],"goal":goal,"literature":[p["title"] for p in literature]},
                 "output":{"accepted":accepted,"metrics":metrics,"candidate_name":name,"code":candidate["code"]},
@@ -125,7 +141,8 @@ def run_cycle(offline=False):
     fast_evolve([{"candidate_name":x["name"],"metrics":x["metrics"]} for x in winners])
     memory.save()
     report={"timestamp":timestamp,"literature_ingested":len(literature),"directives_prioritized":len(pending),
-      "candidates_generated":len(candidates)-1,"winners":[x["name"] for x in winners],"frontier":frontier}
+      "candidates_generated":len(candidates),"control_baseline":baseline,
+      "winners":[x["name"] for x in winners],"frontier":frontier}
     (ARTIFACTS/"latest-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     update_frontier(report,failures,[d.get("goal","") for d in pending])
     # A directive is marked processed only after a complete cycle has evaluated it.
