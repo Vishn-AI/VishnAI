@@ -1,6 +1,6 @@
 import { CostExplorerClient, GetCostAndUsageCommand } from "@aws-sdk/client-cost-explorer";
 export type AwsCostRow = { date: string; service: string; amount: number; currency: string };
-export function normalizeAwsCostGroups(periods: Array<{TimePeriod?:{Start?:string};Groups?:Array<{Keys?:string[];Metrics?:{UnblendedCost?:{Amount?:string;Unit?:string}}}>}>):AwsCostRow[] {
+export function normalizeAwsCostGroups(periods: any[]):AwsCostRow[] {
   return periods.flatMap(period=>(period.Groups??[]).map(group=>({
     date:period.TimePeriod?.Start??"",service:group.Keys?.[0]??"Unknown",
     amount:Number(group.Metrics?.UnblendedCost?.Amount??0),
