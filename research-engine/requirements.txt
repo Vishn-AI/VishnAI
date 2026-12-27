@@ -1,1 +1,7 @@
-torch\ntorch-hd\nnumpy\nscipy\nrequests\npydantic\npytest\n
+torch
+torch-hd
+numpy
+scipy
+requests
+pydantic
+pytest
