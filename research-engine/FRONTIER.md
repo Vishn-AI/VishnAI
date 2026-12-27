@@ -1,24 +1,22 @@
 # Vishn Research Frontier
 
-Last cycle: 2026-12-27T18:29:35.517465+00:00
+Last cycle: 2026-12-27T18:33:21.625894+00:00
 
-## Control baseline
+## Current Pareto frontier
 
-The reference implementation passed all six benchmark cases. It is a control, not a discovery.
-
-| Control | Accuracy | RAM (MB) | Latency (ms) | Loss |
+| Candidate | Accuracy | RAM (MB) | Latency (ms) | Loss |
 |---|---:|---:|---:|---:|
-| baseline | 1.0000 | 55 | 41.266 | 0.0000 |
+| baseline | 1.0000 | 56 | 43.696 | 0.0000 |
 
 ## Verified discoveries
 
-- No new improvement has passed the material-improvement gate.
+- No new Pareto improvement this cycle.
 
-## Invalidated prior records
+## Failed hypotheses
 
-- The first cycle incorrectly promoted the control baseline and a non-improving reference variant. Those records were marked unaccepted and removed from evolution priors.
+- multi_domain_reference: no reproducible material improvement over the control baseline
 
 ## Open questions
 
-- Which independent benchmark families should be added next?
-- Can a candidate produce a repeatable 10% latency or memory improvement without reducing correctness?
+- Which benchmark families should be added next?
+- Can a new algorithm improve latency without increasing peak memory?
