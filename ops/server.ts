@@ -154,3 +154,17 @@ async function scheduledScan(){
   }
 }
 
+
+
+// Start the local, approval-gated operations service and its bounded polling loop.
+const scanSchedule = cron.schedule("*/15 * * * *", () => { void scheduledScan(); });
+const shutdown = async () => {
+  scanSchedule.stop();
+  await app.close();
+  db.close();
+};
+process.once("SIGINT", () => { void shutdown(); });
+process.once("SIGTERM", () => { void shutdown(); });
+await app.listen({ port: env.PORT, host: env.HOST });
+app.log.info({ host: env.HOST, port: env.PORT }, "Vishn operations sentinel listening");
+void scheduledScan();
