@@ -43,6 +43,6 @@ npm test
 ADMIN_TOKEN="$(openssl rand -hex 32)" WEBHOOK_SECRET="$(openssl rand -hex 32)" npm start
 ```
 
-The service listens on `127.0.0.1:8787` by default. Set `HOST=0.0.0.0` only behind a private network or authenticated reverse proxy. Open `/dashboard`, enter the API bearer token, then review queued items. Set AWS credentials through the standard AWS SDK credential chain and optionally `AWS_REGION`. Set `STRIPE_SECRET_KEY` to enable read-only Stripe invoice ingestion.
+The service listens on `127.0.0.1:8787` by default. Set `HOST=0.0.0.0` only behind a private network or authenticated reverse proxy. Open `/dashboard`, enter the API bearer token, then review queued items. Set `DEFAULT_TENANT_ID` to enable the 15-minute scheduled polling loop. Set AWS credentials through the standard AWS SDK credential chain and optionally `AWS_REGION`. Set `STRIPE_SECRET_KEY` to enable read-only Stripe invoice ingestion. The scheduled loop stages idempotent AWS monthly cost snapshots and overdue Stripe invoice drafts for review.
 
 Cloud cost and Stripe connectors are read-only. The approval console records approvals and rejections with an audit trail; this release deliberately does not terminate cloud resources or dispatch payment emails. Estimated savings are not verified cash savings. Only independently evidenced and contractually accepted amounts belong in the performance-fee ledger. The SQLite ledger is append-only for verified entries but remains local storage, not a distributed tamper-proof financial system.
