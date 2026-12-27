@@ -16,7 +16,6 @@ declare module "fastify" {
   interface FastifyRequest {
     tenantAuth?:{id:string;name:string;performanceFeePercent:number};
     adminAuth?:boolean;
-    rawBody?:Buffer;
   }
 }
 const env=z.object({
@@ -128,8 +127,9 @@ app.get("/api/ledger/:tenantId",async(request,reply)=>{
 });
 app.post("/webhooks/stripe",async(request,reply)=>{
   try{
-    if(!request.rawBody)return reply.code(400).send({error:"raw webhook body unavailable"});
-    const result=await processStripePaymentWebhook(db,tenants,request.rawBody,request.headers["stripe-signature"] as string|undefined);
+    const rawBody=(request as FastifyRequest & {rawBody?:Buffer}).rawBody;
+    if(!rawBody)return reply.code(400).send({error:"raw webhook body unavailable"});
+    const result=await processStripePaymentWebhook(db,tenants,rawBody,request.headers["stripe-signature"] as string|undefined);
     return reply.code(200).send(result);
   }catch(error){request.log.warn({error},"Stripe webhook rejected");return reply.code(400).send({error:error instanceof Error?error.message:"invalid webhook"});}
 });
