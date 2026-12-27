@@ -55,10 +55,13 @@ export class Ledger {
 
   createApproval(tenantId:string,kind:string,payload:unknown):string {
     const id=randomUUID();
-    this.db.prepare("INSERT INTO approval_queue(id,tenant_id,kind,payload_json,status,created_at) VALUES(?,?,?,?,?,?)")
-      .run(id,tenantId,kind,JSON.stringify(payload),"pending",new Date().toISOString());
-    this.audit(id,"system","created","Approval request staged for human review.");
-    return id;
+    const payloadJson=JSON.stringify(payload);
+    const inserted=this.db.prepare("INSERT OR IGNORE INTO approval_queue(id,tenant_id,kind,payload_json,status,created_at) VALUES(?,?,?,?,?,?)")
+      .run(id,tenantId,kind,payloadJson,"pending",new Date().toISOString());
+    const row=this.db.prepare("SELECT id FROM approval_queue WHERE tenant_id=? AND kind=? AND payload_json=?")
+      .get(tenantId,kind,payloadJson) as {id:string};
+    if(inserted.changes===1) this.audit(id,"system","created","Approval request staged for human review.");
+    return row.id;
   }
   listApprovals(tenantId?:string):unknown[] {
     const query=tenantId
