@@ -4,7 +4,7 @@ import hashlib, json, os, subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from memory_hdc import AssociativeMemory
-from verifier import pareto_frontier, verify_candidate
+from verifier import pareto_frontier, verify_candidate, dominates
 from synthesizer import synthesize
 from sandbox import validate_source, CandidateRejected, run_candidate
 from cowork import load as load_directives
@@ -97,7 +97,7 @@ def run_cycle(offline=False):
             validate_source(candidate["code"])
             # The same AST policy is enforced before the benchmark subprocess starts.
             metrics=verify_candidate(candidate["code"])
-            accepted=metrics["passed"]
+            candidate_vector={"loss":metrics["loss"],"peak_ram_mb":metrics["peak_ram_mb"],"latency_ms":metrics["latency_ms"]}\n            baseline_vector={"loss":baseline["loss"],"peak_ram_mb":baseline["peak_ram_mb"],"latency_ms":baseline["latency_ms"]}\n            accepted=metrics["passed"] and not dominates(baseline_vector,candidate_vector) and any(candidate_vector[k] < baseline_vector[k] for k in candidate_vector)
             result={"name":name,"sha256":digest,"metrics":metrics,"source":candidate["code"],
                     "hypothesis":candidate["hypothesis"],"rationale":candidate["rationale"]}
             if accepted:
