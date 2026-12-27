@@ -47,6 +47,7 @@ export class AwsRemediationExecutor{
       .run(approvalId,row.tenant_id,payload.resourceType,payload.resourceId,"executing",new Date().toISOString());
     const tenant=this.tenants.get(row.tenant_id);
     if(!tenant) throw new Error("Tenant is inactive or does not exist.");
+    if(MODE==="live"&&!tenant.credentials.aws) throw new Error("Live remediation requires tenant-scoped AWS credentials; shared host credentials are not accepted.");
     const region=payload.region??tenant.credentials.aws?.region??process.env.AWS_REGION??"us-east-1";
     const aws=awsConfig(region,tenant.credentials.aws);
     let result:Record<string,unknown>;
