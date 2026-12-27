@@ -12,7 +12,11 @@ def fast_evolve(winners:list[dict[str,Any]])->dict[str,Any]:
     state=json.loads(STATE.read_text()) if STATE.exists() else {"version":1,"curvature":1.0,"prompt_priors":{},"verified_wins":0}
     for winner in winners:
         state["verified_wins"]+=1
-        state["curvature"]=max(0.05,min(5.0,state["curvature"]*0.995+0.005))
+        metrics=winner.get("metrics",{})
+        latency=max(0.0,float(metrics.get("latency_ms",1000.0)))
+        ram=max(0.0,float(metrics.get("peak_ram_mb",256.0)))
+        quality=1.0/(1.0+latency/1000.0+ram/256.0)
+        state["curvature"]=max(0.05,min(5.0,state["curvature"]+(quality-0.5)*0.02))
         name=winner.get("candidate_name","unknown")
         state["prompt_priors"][name]=state["prompt_priors"].get(name,0)+1
     STATE.parent.mkdir(parents=True,exist_ok=True)
