@@ -42,7 +42,9 @@ def test_geometry_and_tensor_compression():
     assert poincare_distance(x,y,curvature=0.5)>=0
     result=mps_compress([1,2,3,4],max_bond_dimension=4)
     assert result["sites"]>=1
-    assert result["relative_error_estimate"]<1e-8\n    singleton=mps_compress([7.0])\n    assert singleton["original_size"]==1
+    assert result["relative_error_estimate"]<1e-8
+    singleton=mps_compress([7.0])
+    assert singleton["original_size"]==1
 
 def test_directive_roundtrip(tmp_path,monkeypatch):
     import cowork
