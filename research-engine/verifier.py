@@ -73,7 +73,7 @@ def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_
             # only when the platform provides RUSAGE_CHILDREN.
             usage = resource.getrusage(resource.RUSAGE_CHILDREN)
             peak_rss_mb = int(usage.ru_maxrss / (1024 if sys.platform != "darwin" else 1024 * 1024))
-        return json.loads(output.read_text(encoding="utf-8")), elapsed_ms, peak_rss_mb
+        measured = json.loads(output.read_text(encoding="utf-8"))\n        return measured["result"], elapsed_ms, int(measured.get("peak_rss_mb", peak_rss_mb))
 
 
 def verify_candidate(source: str, timeout_s: float = 5.0, memory_limit_mb: int = 256) -> dict[str, Any]:
