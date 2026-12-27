@@ -40,11 +40,14 @@ jobs:
       - name: Unit tests
         run: pytest -q research-engine/tests
       - name: Co-research CLI smoke test
+        env:
+          VISHN_OFFLINE: "1"
         run: python -m research_engine.cowork --goal "CI smoke: verify directive ingestion" --kind hypothesis
       - name: Offline daemon smoke test
         working-directory: research-engine
         env:
           VISHN_DISABLE_LITERATURE: "1"
+          VISHN_OFFLINE: "1"
           VISHN_ALLOW_GIT_COMMIT: "0"
         run: python daemon.py --offline
       - name: Export edge bundle
@@ -76,7 +79,7 @@ jobs:
       - name: Build
         run: npm run build
       - name: Unit tests
-        run: node --test dist/tests/*.test.js
+        run: npm test
 
   scheduled-evolution:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
