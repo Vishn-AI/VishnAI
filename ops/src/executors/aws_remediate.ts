@@ -39,10 +39,10 @@ export class AwsRemediationExecutor{
       resourceId:payload.resourceId,monthlySavingsUsd:Number(payload.estimatedMonthlySavingsUsd??0),
       approvedBy:actor,dryRun:false});
     if(!policy.allowed) throw new Error("Cloud remediation policy denied this resource: "+policy.reason);
+    this.db.exec("CREATE TABLE IF NOT EXISTS executor_runs(approval_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,kind TEXT NOT NULL,resource_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT,result_json TEXT)");
     const prior=this.db.prepare("SELECT status,result_json FROM executor_runs WHERE approval_id=?").get(approvalId) as {status:string;result_json:string|null}|undefined;
-    if(prior?.status==="completed") return JSON.parse(prior.result_json??"{}");
+    if(prior?.status==="completed"||prior?.status==="dry_run") return JSON.parse(prior.result_json??"{}");
     if(prior) throw new Error("This approval already has an execution intent. Reconcile its state before retrying.");
-    this.db.prepare("CREATE TABLE IF NOT EXISTS executor_runs(approval_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,kind TEXT NOT NULL,resource_id TEXT NOT NULL,status TEXT NOT NULL,created_at TEXT NOT NULL,completed_at TEXT,result_json TEXT)").run();
     this.db.prepare("INSERT INTO executor_runs(approval_id,tenant_id,kind,resource_id,status,created_at) VALUES(?,?,?,?,?,?)")
       .run(approvalId,row.tenant_id,payload.resourceType,payload.resourceId,"executing",new Date().toISOString());
     const tenant=this.tenants.get(row.tenant_id);
