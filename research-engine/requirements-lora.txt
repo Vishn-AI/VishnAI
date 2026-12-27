@@ -1,1 +1,4 @@
--r requirements.txt\ntransformers\npeft\naccelerate\n
+-r requirements.txt
+transformers
+peft
+accelerate
