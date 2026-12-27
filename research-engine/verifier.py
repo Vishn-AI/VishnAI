@@ -68,7 +68,7 @@ def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_
         script = "from verifier import _worker; import sys; _worker(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]))"
         start = time.perf_counter()
         proc = subprocess.run(
-            [sys.executable, "-I", "-c", script, str(candidate.resolve()), json.dumps(payload, allow_nan=False), str(output), str(memory_limit_mb)],
+            [sys.executable, "-c", script, str(candidate.resolve()), json.dumps(payload, allow_nan=False), str(output), str(memory_limit_mb)],
             cwd=str(ROOT), env={"PATH": os.environ.get("PATH", ""), "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"},
             capture_output=True, text=True, timeout=timeout_s, check=False
         )
