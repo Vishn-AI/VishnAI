@@ -8,6 +8,7 @@ import {
   MANUAL_TEACHER_ID
 } from "../engine/learning/index.js";
 import { buildSessionInspection, summarizeSessionForList } from "../engine/learning/inspection.js";
+import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -45,6 +46,7 @@ export class VishnLearningKernel extends DurableObject {
       const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
+      this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -85,6 +87,10 @@ export class VishnLearningKernel extends DurableObject {
     if (!expected) return json({ error: "Learning runtime admin token is not configured." }, 503, cors);
     if (!await tokenMatches(expected, requestToken(request))) {
       return json({ error: "Unauthorised." }, 401, cors);
+    }
+
+    if (request.method === "GET" && url.pathname === "/research") {
+      return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
     }
 
     if (request.method === "GET" && url.pathname === "/status") {
@@ -130,6 +136,36 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
+      const researchActions = {
+        "/research/objectives": "createObjective",
+        "/research/hypotheses": "registerHypothesis",
+        "/research/sources": "recordSource",
+        "/research/experiments": "registerExperiment",
+        "/research/results": "recordResult",
+        "/research/findings": "recordFinding"
+      };
+      if (researchActions[url.pathname]) {
+        try {
+          const record = this.research[researchActions[url.pathname]](body);
+          return json({ record, workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 201, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);
+        }
+      }
+      if (url.pathname === "/teach") {
+        const teacherId = String(body.teacher_id || "teacher_messages_api");
+        const domain = String(body.domain || this.engine.recommendNextDomain());
+        try {
+          const session = await this.engine.runSession({ teacherId, domain, objective: String(body.objective || "Improve held-out capability in " + domain) });
+          return json(buildSessionInspection(session), 200, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500), code: error.code || "TEACHER_SESSION_FAILED" }, 422, cors);
+        }
+      }
+      if (url.pathname === "/assessment") {
+        try { return json(this.engine.runNativeCapabilityAssessment({ record: true, seed: body.seed }), 200, cors); }
+        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
       if (url.pathname === "/tick") {
         return json(await this.scheduledTick(), 200, cors);
       }

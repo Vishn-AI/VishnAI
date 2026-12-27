@@ -134,6 +134,17 @@ Admin endpoints (Bearer token required): `/status`, `/sessions`, `/sessions/:id`
 This is a real, bounded skill-learning laboratory—not a trained foundation model, not general intelligence, and not evidence of parity with Claude or GPT. Its current executable learning domain is a small symbolic list-transformation DSL. The external teacher adapters can be configured, but the scheduled worker is not deployed by a repository commit. A Cloudflare deployment, admin secret and (for external teaching) provider credentials are still required. Production business operations remain a separate system and must not depend on unverified laboratory skill changes.
 
 
+## Private Genesis research workspace
+
+`engine/genesis-workspace.js` provides a persistent, hash-chained research record for objectives, preregistered hypotheses, source metadata, experiment protocols, results and findings. The authenticated learning Durable Object exposes it alongside the bounded teacher-learning laboratory. See [docs/GENESIS-001.md](docs/GENESIS-001.md) for the API and evidence contract.
+
+The same runtime now exposes:
+- `POST /teach` for an explicitly requested teacher-assisted learning session (credentials, model and price configuration required).
+- `POST /assessment` for native teacher-free capability assessment.
+- `GET /research` and authenticated research-record creation endpoints.
+
+This makes the four initial foundations more directly usable: persistent research records, teacher acquisition, teacher-free assessment and experiment/evidence capture. It does not make the system a general intelligence. The current learned skill representation remains a bounded symbolic DSL, and the research API has no polished browser interface yet.
+
 ## EXP-007 — Provenance- and time-constrained memory retrieval
 
 The hourly research runtime now executes five registered synthetic experiments. This includes [COMP-001](docs/research/COMP-001-compositional-program-induction.md), a held-out symbolic composition benchmark, and [EXP-007](docs/EXP-007-provenance-temporal-memory-retrieval.md), a provenance- and time-constrained memory retrieval benchmark. It compares recency-only retrieval with a guarded procedure that filters by validity interval, access scope, verification state and source provenance. It is a synthetic contract benchmark, not a deployed memory service or a general semantic-retrieval result. The experiment does not mutate production code, memory or policy.
