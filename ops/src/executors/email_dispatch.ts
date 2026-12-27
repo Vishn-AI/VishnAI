@@ -118,6 +118,9 @@ export async function processStripePaymentWebhook(db:Database.Database,tenants:T
   const amount=(paidObject as Stripe.Checkout.Session).amount_total??(paidObject as Stripe.PaymentIntent).amount_received;
   const currency=paidObject.currency?.toUpperCase()??"USD";
   if(!amount||amount<=0) throw new Error("Verified payment amount is invalid.");
+  // The ledger is denominated in USD. Do not mislabel non-USD receipts as USD
+  // without an independently sourced settlement FX rate.
+  if(currency!=="USD") return {accepted:true,recorded:false};
   db.exec("CREATE TABLE IF NOT EXISTS processed_stripe_events(event_id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL,processed_at TEXT NOT NULL)");
   const inserted=db.prepare("INSERT OR IGNORE INTO processed_stripe_events(event_id,tenant_id,processed_at) VALUES(?,?,?)")
     .run(event.id,tenantId,new Date().toISOString());
@@ -127,11 +130,11 @@ export async function processStripePaymentWebhook(db:Database.Database,tenants:T
     const paymentRef=event.type==="checkout.session.completed"
       ? String((paidObject as Stripe.Checkout.Session).payment_intent??paidObject.id)
       : paidObject.id;
-    ledger.record({tenantId,source:"receivables",sourceRef:"stripe-payment:"+paymentRef,
+    const entry=ledger.record({tenantId,source:"receivables",sourceRef:"stripe-payment:"+paymentRef,
       amountUsd:amount/currencyMinorUnits(currency),evidence:{provider:"Stripe signed webhook",eventId:event.id,
         invoiceId:metadata.invoiceId,currency,paymentObjectId:paidObject.id},
       verifiedBy:"stripe-webhook-signature"});
-    return {accepted:true,recorded:true};
+    return {accepted:true,recorded:entry.inserted};
   }catch(error){
     db.prepare("DELETE FROM processed_stripe_events WHERE event_id=?").run(event.id);
     throw error;
