@@ -4,9 +4,9 @@ import ast, json, os, subprocess, sys, tempfile
 from pathlib import Path
 from typing import Any
 
-BLOCKED_IMPORTS={"os","subprocess","socket","shutil","pathlib","requests","urllib","ctypes","multiprocessing"}
+BLOCKED_IMPORTS={"os","subprocess","socket","shutil","pathlib","requests","urllib","ctypes","multiprocessing","sys","importlib","builtins","io","tempfile","fileinput","zipfile","tarfile","pickle","shelve","sqlite3","http","httpx","aiohttp","ftplib","telnetlib","ssl","websocket","paramiko","pty","signal","threading","runpy","pkgutil","inspect","code"}
 BLOCKED_CALLS={"eval","exec","compile","__import__","open","input","getattr","setattr","delattr","globals","locals","vars","breakpoint"}
-BLOCKED_ATTRS={"system","popen","remove","unlink","rmdir","rmtree","write_text","write_bytes","mkdir","touch","replace","rename"}
+BLOCKED_ATTRS={"system","popen","open","remove","unlink","rmdir","rmtree","write_text","write_bytes","write","mkdir","touch","replace","rename","connect","send","sendall","urlopen","request"}
 
 class CandidateRejected(ValueError): pass
 
