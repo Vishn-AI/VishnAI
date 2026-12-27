@@ -28,6 +28,8 @@ export class Ledger {
         payload_json TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
         decided_at TEXT, decided_by TEXT, decision_note TEXT
       );
+      CREATE UNIQUE INDEX IF NOT EXISTS approval_queue_idempotency
+      ON approval_queue(tenant_id,kind,payload_json);
       CREATE TABLE IF NOT EXISTS operations_audit (
         id TEXT PRIMARY KEY, approval_id TEXT NOT NULL, actor TEXT NOT NULL,
         action TEXT NOT NULL, detail TEXT NOT NULL, created_at TEXT NOT NULL
