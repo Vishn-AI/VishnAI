@@ -130,10 +130,27 @@ app.post("/webhooks/events",async(request,reply)=>{
     .run(event.data.tenantId,event.data.type,event.data.reference,new Date().toISOString());
   return reply.code(202).send({accepted:true});
 });
-async function scheduledScan(){app.log.info("scheduled scan tick: connectors are read-only; new findings require explicit staging");}
-cron.schedule("*/15 * * * *",()=>{void scheduledScan()});
-const close=async()=>{await app.close();db.close()};
-process.on("SIGINT",()=>{void close().finally(()=>process.exit(0))});
-process.on("SIGTERM",()=>{void close().finally(()=>process.exit(0))});
-try{await app.listen({port:env.PORT,host:env.HOST})}
-catch(error){app.log.error(error);db.close();process.exit(1)}
+async function scheduledScan(){
+  const tenantId=env.DEFAULT_TENANT_ID;
+  if(!tenantId){app.log.info("scheduled scan skipped: configure DEFAULT_TENANT_ID to enable tenant-scoped polling");return;}
+  const now=new Date();
+  const end=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1));
+  const start=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-1,1));
+  const period={start:start.toISOString().slice(0,10),end:end.toISOString().slice(0,10)};
+  try{
+    const rows=await fetchAwsMonthlyCosts({...period,region:env.AWS_REGION});
+    const totalUsd=rows.reduce((sum,row)=>sum+(row.currency==="USD"?row.amount:0),0);
+    ledger.createApproval(tenantId,"aws_monthly_cost_snapshot",{period,rows,totalUsd,currency:"USD",source:"AWS Cost Explorer"});
+  }catch(error){app.log.warn({error},"scheduled AWS cost ingestion failed");}
+  if(env.STRIPE_SECRET_KEY){
+    try{
+      const invoices=await fetchStripeOpenInvoices(env.STRIPE_SECRET_KEY);
+      const drafts=buildRecoveryDrafts(invoices.filter(i=>i.dueDate&&i.customerEmail).map(i=>({
+        tenantId,invoiceId:i.id,customerName:i.customerName||"Customer",recipientEmail:i.customerEmail!,
+        amount:i.amountDue,currency:i.currency,dueDate:i.dueDate!,status:i.status==="open"?"open":"paid"
+      })));
+      for(const draft of drafts) ledger.createApproval(tenantId,"invoice_recovery_draft",draft);
+    }catch(error){app.log.warn({error},"scheduled Stripe invoice ingestion failed");}
+  }
+}
+
