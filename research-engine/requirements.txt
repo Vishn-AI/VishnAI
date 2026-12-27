@@ -1,1 +1,1 @@
-torch\ntorch-hd\nnumpy\nscipy\nrequests\npydantic\npytest\ntransformers\npeft\naccelerate\n
+torch\ntorch-hd\nnumpy\nscipy\nrequests\npydantic\npytest\n
