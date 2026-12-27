@@ -8,6 +8,7 @@ import {
   MANUAL_TEACHER_ID
 } from "../engine/learning/index.js";
 import { buildSessionInspection, summarizeSessionForList } from "../engine/learning/inspection.js";
+import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -45,6 +46,7 @@ export class VishnLearningKernel extends DurableObject {
       const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
+      this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -87,7 +89,7 @@ export class VishnLearningKernel extends DurableObject {
       return json({ error: "Unauthorised." }, 401, cors);
     }
 
-    if (request.method === "GET" && url.pathname === "/status") {
+    if (request.method === "GET" && url.pathname === "/research") {\n      return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);\n    }\n\n    if (request.method === "GET" && url.pathname === "/status") {
       return json({
         ...this.engine.getStatus(),
         learning_store_integrity: this.engine.store.verifyChain(),
@@ -130,7 +132,7 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
-      if (url.pathname === "/tick") {
+      const researchActions = {\n        "/research/objectives": "createObjective",\n        "/research/hypotheses": "registerHypothesis",\n        "/research/sources": "recordSource",\n        "/research/experiments": "registerExperiment",\n        "/research/results": "recordResult",\n        "/research/findings": "recordFinding"\n      };\n      if (researchActions[url.pathname]) {\n        try {\n          const record = this.research[researchActions[url.pathname]](body);\n          return json({ record, workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 201, cors);\n        } catch (error) {\n          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);\n        }\n      }\n      if (url.pathname === "/tick") {
         return json(await this.scheduledTick(), 200, cors);
       }
       if (url.pathname === "/pause") {
