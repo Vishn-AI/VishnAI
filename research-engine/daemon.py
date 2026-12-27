@@ -63,6 +63,9 @@ def run_cycle(offline=False):
     goals=[d.get("goal","") for d in pending]
     goal="; ".join(goals) or "Investigate deterministic algorithmic improvements using current mathematical literature."
     knowledge=[{"kind":r["kind"],"content":r["content"]} for r in memory.recall({"topics":["HDC","hyperbolic geometry","tensor networks","algorithmic optimization"]},limit=8)]
+    state_path=ROOT/"data"/"evolution_state.json"
+    if state_path.exists():
+        knowledge.append({"kind":"evolution_priors","content":json.loads(state_path.read_text(encoding="utf-8"))})
     candidates=synthesize(goal,knowledge,count=3)
     candidates=[{"hypothesis":"Reference implementation baseline.","rationale":"Control.","candidate_name":"baseline","code":BASELINE}]+candidates
     baseline=verify_candidate(BASELINE)
