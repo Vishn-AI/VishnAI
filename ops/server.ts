@@ -15,7 +15,7 @@ const env=z.object({
   HOST:z.string().default("127.0.0.1"), DATABASE_PATH:z.string().default("./ledger.db"),
   ADMIN_TOKEN:z.string().min(24), WEBHOOK_SECRET:z.string().min(24),
   FEE_RATE:z.coerce.number().min(0).max(0.5).default(0.2),
-  AWS_REGION:z.string().default("us-east-1"), STRIPE_SECRET_KEY:z.string().optional()
+  AWS_REGION:z.string().default("us-east-1"), STRIPE_SECRET_KEY:z.string().optional(), DEFAULT_TENANT_ID:z.string().min(1).max(128).optional()
 }).parse(process.env);
 const db=new Database(env.DATABASE_PATH);
 db.pragma("journal_mode = WAL"); db.pragma("foreign_keys = ON");
