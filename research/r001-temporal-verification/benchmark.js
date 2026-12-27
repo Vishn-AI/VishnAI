@@ -147,7 +147,7 @@ export function runVishnR001({ seeds = [11, 29, 47, 83, 101], scenariosPerSeed =
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (typeof process !== "undefined" && process.argv?.[1] && import.meta.url === `file://${process.argv[1]}`) {
   const result = runVishnR001({
     seeds: String(process.env.R001_SEEDS || "11,29,47,83,101").split(",").map(Number),
     scenariosPerSeed: Number(process.env.R001_SCENARIOS || 500)
