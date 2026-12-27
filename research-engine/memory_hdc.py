@@ -54,12 +54,15 @@ def poincare_project(vector: np.ndarray, epsilon: float = 1e-5, curvature: float
         raise ValueError("embedding must be finite")
     if norm == 0:
         return value
-    radius = (1.0 - epsilon) / np.sqrt(curvature)\n    return value * (min(norm, radius) / norm)
+    radius = (1.0 - epsilon) / np.sqrt(curvature)
+    return value * (min(norm, radius) / norm)
 
 
 def poincare_distance(left: np.ndarray, right: np.ndarray, epsilon: float = 1e-12, curvature: float = 1.0) -> float:
     """Hyperbolic distance in the unit-curvature Poincare ball."""
-    if not np.isfinite(curvature) or curvature <= 0:\n        raise ValueError("curvature must be positive and finite")\n    x, y = poincare_project(left, curvature=curvature), poincare_project(right, curvature=curvature)
+    if not np.isfinite(curvature) or curvature <= 0:
+        raise ValueError("curvature must be positive and finite")
+    x, y = poincare_project(left, curvature=curvature), poincare_project(right, curvature=curvature)
     if x.shape != y.shape:
         raise ValueError("embedding dimensions differ")
     nx2, ny2 = float(x @ x), float(y @ y)
