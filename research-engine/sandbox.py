@@ -16,8 +16,8 @@ def validate_source(source: str) -> None:
     for node in ast.walk(tree):
         if isinstance(node,(ast.Import,ast.ImportFrom)):
             names=[a.name.split(".")[0] for a in node.names] if isinstance(node,ast.Import) else [(node.module or "").split(".")[0]]
-            if any(name in BLOCKED_IMPORTS for name in names):
-                raise CandidateRejected("blocked import: "+", ".join(names))
+            if any(name != "math" for name in names):
+                raise CandidateRejected("only the standard-library math module may be imported")
         if isinstance(node,ast.Call):
             if isinstance(node.func,ast.Name) and node.func.id in BLOCKED_CALLS:
                 raise CandidateRejected("blocked call: "+node.func.id)
