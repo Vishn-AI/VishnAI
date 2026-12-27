@@ -27,3 +27,12 @@ test("failed experiments are preserved and do not auto-retry",async()=>{
  const j=s.create({question:"Preserve failed run",scope:"Failure-path test."});s.approve(j.id);
  const result=await s.tick();assert.equal(result.status,"failed");assert.equal(result.job.last_error,"controlled failure");assert.equal((await s.tick()).status,"idle");
 });
+
+test("interrupted jobs recover without rerunning an already persisted attempt",async()=>{
+ const backend=new MemoryResearchJobBackend();let calls=0;
+ const s=new PersistentResearchScheduler({backend,runner:async config=>{calls++;return runner(config);}});
+ const j=s.create({question:"Recover a worker restart",scope:"Crash recovery test."});s.approve(j.id);
+ backend.update(j.id,{status:"running",started_at:"2024-01-01T00:00:00.000Z"});
+ backend.saveRun({id:"rrun_saved",job_id:j.id,config:j.config,config_sha256:"c",result:{metrics:[{score:1}]},result_sha256:"saved-hash",status:"completed",created_at:"2024-01-01T00:00:01.000Z"});
+ const result=await s.tick();assert.equal(result.status,"idle");assert.equal(calls,0);assert.equal(s.list()[0].status,"completed");
+});
