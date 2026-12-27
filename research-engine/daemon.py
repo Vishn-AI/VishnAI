@@ -59,7 +59,7 @@ def update_frontier(report, failures, questions):
 def git_commit_artifacts():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("VISHN_ALLOW_GIT_COMMIT")!="1": return False
     git("config","user.name","vishn-research-bot"); git("config","user.email","vishn-research-bot@users.noreply.github.com")
-    git("add","research-engine/evolution_dataset.jsonl","research-engine/artifacts","research-engine/data","research-engine/FRONTIER.md")
+    git("add","research-engine/DIRECTIVES.json","research-engine/evolution_dataset.jsonl","research-engine/artifacts","research-engine/data","research-engine/FRONTIER.md")
     if git("diff","--cached","--quiet",check=False).returncode==0: return False
     git("commit","-m","research: verified co-research cycle"); git("push"); return True
 
