@@ -43,7 +43,7 @@ def _endpoint() -> str:
     return base if base.endswith("/chat/completions") else base+"/chat/completions"
 
 def synthesize(goal: str, context: list[dict[str, Any]] | None = None, count: int = 2) -> list[dict[str,str]]:
-    api_key=os.getenv("LLM_API_KEY","").strip()
+    if os.getenv("VISHN_OFFLINE")=="1":\n        return fallback_hypotheses(goal)[:count]\n    api_key=os.getenv("LLM_API_KEY","").strip()
     model=os.getenv("LLM_MODEL","").strip()
     if not api_key or not model:
         return fallback_hypotheses(goal)[:count]
