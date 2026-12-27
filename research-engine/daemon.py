@@ -60,7 +60,7 @@ def run_cycle(offline=False):
             append_record({"instruction":"literature_ingestion","output":{"status":"unavailable","error":str(exc)[:500]},"timestamp":timestamp})
     directives=load_directives().get("directives",[])
     pending=[d for d in directives if d.get("status")=="pending"]
-    goals=[d.get("goal","") for d in pending]
+    goals=[d.get("goal","") + (" Constraints: " + "; ".join(d.get("constraints",[])) if d.get("constraints") else "") for d in pending]
     goal="; ".join(goals) or "Investigate deterministic algorithmic improvements using current mathematical literature."
     knowledge=[{"kind":r["kind"],"content":r["content"]} for r in memory.recall({"topics":["HDC","hyperbolic geometry","tensor networks","algorithmic optimization"]},limit=8)]
     state_path=ROOT/"data"/"evolution_state.json"
