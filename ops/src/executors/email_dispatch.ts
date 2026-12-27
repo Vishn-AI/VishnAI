@@ -6,6 +6,12 @@ import { Tenants } from "../tenants.js";
 
 type ApprovedDraft={tenantId:string;invoiceId:string;recipientEmail:string;subject:string;body:string;amount:number;currency:string};
 type Approval={id:string;tenant_id:string;kind:string;payload_json:string;status:string};
+function currencyMinorUnits(currency:string):number{
+  const code=currency.toUpperCase();
+  if(["BIF","CLP","DJF","GNF","ISK","JPY","KMF","KRW","PYG","RWF","UGX","VND","VUV","XAF","XOF","XPF"].includes(code))return 1;
+  if(["BHD","IQD","JOD","KWD","LYD","OMR","TND"].includes(code))return 1000;
+  return 100;
+}
 
 export class EmailDispatchExecutor{
   constructor(private readonly db:Database.Database,private readonly tenants:Tenants,
@@ -38,7 +44,7 @@ export class EmailDispatchExecutor{
       throw new Error("Tenant must configure Resend or SMTP delivery credentials.");
     const stripe=new Stripe(tenant.credentials.stripeSecretKey);
     const currency=draft.currency.toLowerCase();
-    const amountMinor=Math.round(draft.amount*100);
+    const amountMinor=Math.round(draft.amount*currencyMinorUnits(currency));
     if(amountMinor<1) throw new Error("Invoice amount is below the supported payment-link minimum.");
     this.db.prepare("INSERT INTO invoice_dispatches(approval_id,tenant_id,invoice_id,status,created_at) VALUES(?,?,?,?,?) ON CONFLICT(approval_id) DO UPDATE SET status='sending'")
       .run(approvalId,approval.tenant_id,draft.invoiceId,"sending",new Date().toISOString());
@@ -118,8 +124,11 @@ export async function processStripePaymentWebhook(db:Database.Database,tenants:T
   if(inserted.changes===0) return {accepted:true,recorded:false};
   try{
     const ledger=new Ledger(db,tenant.performanceFeePercent/100);
-    ledger.record({tenantId,source:"receivables",sourceRef:"stripe-payment:"+event.id,
-      amountUsd:amount/100,evidence:{provider:"Stripe signed webhook",eventId:event.id,
+    const paymentRef=event.type==="checkout.session.completed"
+      ? String((paidObject as Stripe.Checkout.Session).payment_intent??paidObject.id)
+      : paidObject.id;
+    ledger.record({tenantId,source:"receivables",sourceRef:"stripe-payment:"+paymentRef,
+      amountUsd:amount/currencyMinorUnits(currency),evidence:{provider:"Stripe signed webhook",eventId:event.id,
         invoiceId:metadata.invoiceId,currency,paymentObjectId:paidObject.id},
       verifiedBy:"stripe-webhook-signature"});
     return {accepted:true,recorded:true};
