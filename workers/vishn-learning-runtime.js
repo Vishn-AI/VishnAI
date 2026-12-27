@@ -9,6 +9,8 @@ import {
 } from "../engine/learning/index.js";
 import { buildSessionInspection, summarizeSessionForList } from "../engine/learning/inspection.js";
 import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
+import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
+import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -47,6 +49,7 @@ export class VishnLearningKernel extends DurableObject {
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
+      this.researchScheduler = new PersistentResearchScheduler({ backend: new ResearchJobSqlBackend(ctx.storage.sql), runner: runVishnR001 });
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -64,7 +67,9 @@ export class VishnLearningKernel extends DurableObject {
   async scheduledTick() {
     await this.ready;
     const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-    return this.engine.tickScheduler({ allowExternalTraining });
+    const learning = await this.engine.tickScheduler({ allowExternalTraining });
+    const research = await this.researchScheduler.tick();
+    return { learning, research };
   }
 
   async fetch(request) {
@@ -136,7 +141,7 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
-      const researchActions = {
+      if (url.pathname === "/research/jobs") {\n        try { return json({ job: this.researchScheduler.create(body) }, 201, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const jobAction = url.pathname.match(/^\\/research\\/jobs\\/([^/]+)\\/(approve|pause|resume|cancel)$/);\n      if (jobAction) {\n        const id = decodeURIComponent(jobAction[1]);\n        try { return json({ job: this.researchScheduler[jobAction[2]](id) }, 200, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const replayAction = url.pathname.match(/^\\/research\\/runs\\/([^/]+)\\/reproduce$/);\n      if (replayAction) {\n        try { return json(await this.researchScheduler.reproduce(decodeURIComponent(replayAction[1])), 200, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      const researchActions = {
         "/research/objectives": "createObjective",
         "/research/hypotheses": "registerHypothesis",
         "/research/sources": "recordSource",
