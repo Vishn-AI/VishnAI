@@ -89,7 +89,11 @@ export class VishnLearningKernel extends DurableObject {
       return json({ error: "Unauthorised." }, 401, cors);
     }
 
-    if (request.method === "GET" && url.pathname === "/research") {\n      return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);\n    }\n\n    if (request.method === "GET" && url.pathname === "/status") {
+    if (request.method === "GET" && url.pathname === "/research") {
+      return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
+    }
+
+    if (request.method === "GET" && url.pathname === "/status") {
       return json({
         ...this.engine.getStatus(),
         learning_store_integrity: this.engine.store.verifyChain(),
@@ -132,7 +136,37 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
-      const researchActions = {\n        "/research/objectives": "createObjective",\n        "/research/hypotheses": "registerHypothesis",\n        "/research/sources": "recordSource",\n        "/research/experiments": "registerExperiment",\n        "/research/results": "recordResult",\n        "/research/findings": "recordFinding"\n      };\n      if (researchActions[url.pathname]) {\n        try {\n          const record = this.research[researchActions[url.pathname]](body);\n          return json({ record, workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 201, cors);\n        } catch (error) {\n          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);\n        }\n      }\n      if (url.pathname === "/teach") {\n        const teacherId = String(body.teacher_id || "teacher_messages_api");\n        const domain = String(body.domain || this.engine.recommendNextDomain());\n        try {\n          const session = await this.engine.runSession({ teacherId, domain, objective: String(body.objective || "Improve held-out capability in " + domain) });\n          return json(buildSessionInspection(session), 200, cors);\n        } catch (error) {\n          return json({ error: String(error?.message || error).slice(0, 500), code: error.code || "TEACHER_SESSION_FAILED" }, 422, cors);\n        }\n      }\n      if (url.pathname === "/assessment") {\n        try { return json(this.engine.runNativeCapabilityAssessment({ record: true, seed: body.seed }), 200, cors); }\n        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }\n      }\n      if (url.pathname === "/tick") {
+      const researchActions = {
+        "/research/objectives": "createObjective",
+        "/research/hypotheses": "registerHypothesis",
+        "/research/sources": "recordSource",
+        "/research/experiments": "registerExperiment",
+        "/research/results": "recordResult",
+        "/research/findings": "recordFinding"
+      };
+      if (researchActions[url.pathname]) {
+        try {
+          const record = this.research[researchActions[url.pathname]](body);
+          return json({ record, workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 201, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);
+        }
+      }
+      if (url.pathname === "/teach") {
+        const teacherId = String(body.teacher_id || "teacher_messages_api");
+        const domain = String(body.domain || this.engine.recommendNextDomain());
+        try {
+          const session = await this.engine.runSession({ teacherId, domain, objective: String(body.objective || "Improve held-out capability in " + domain) });
+          return json(buildSessionInspection(session), 200, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500), code: error.code || "TEACHER_SESSION_FAILED" }, 422, cors);
+        }
+      }
+      if (url.pathname === "/assessment") {
+        try { return json(this.engine.runNativeCapabilityAssessment({ record: true, seed: body.seed }), 200, cors); }
+        catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
+      if (url.pathname === "/tick") {
         return json(await this.scheduledTick(), 200, cors);
       }
       if (url.pathname === "/pause") {
