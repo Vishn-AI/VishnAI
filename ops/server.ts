@@ -76,7 +76,7 @@ app.post("/api/recovery/stripe-invoices",async(_request,reply)=>{
   try{
     const invoices=await fetchStripeOpenInvoices(env.STRIPE_SECRET_KEY);
     const drafts=buildRecoveryDrafts(invoices.filter(i=>i.dueDate).map(i=>({
-      tenantId:"stripe-default",invoiceId:i.id,customerName:i.customerName||"Customer",
+      tenantId:body.data.tenantId,invoiceId:i.id,customerName:i.customerName||"Customer",
       recipientEmail:i.customerEmail,amount:i.amountDue,currency:i.currency,
       dueDate:i.dueDate,status:i.status==="open"?"open":"paid"
     })));
