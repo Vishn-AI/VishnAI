@@ -46,7 +46,7 @@ def similarity(left: np.ndarray, right: np.ndarray) -> float:
     return float(np.mean(left == right))
 
 
-def poincare_project(vector: np.ndarray, epsilon: float = 1e-5) -> np.ndarray:
+def poincare_project(vector: np.ndarray, epsilon: float = 1e-5, curvature: float = 1.0) -> np.ndarray:
     """Project a Euclidean vector strictly inside the unit Poincare ball."""
     value = np.asarray(vector, dtype=np.float64)
     norm = np.linalg.norm(value)
@@ -54,12 +54,12 @@ def poincare_project(vector: np.ndarray, epsilon: float = 1e-5) -> np.ndarray:
         raise ValueError("embedding must be finite")
     if norm == 0:
         return value
-    return value * (min(norm, 1.0 - epsilon) / norm)
+    radius = (1.0 - epsilon) / np.sqrt(curvature)\n    return value * (min(norm, radius) / norm)
 
 
-def poincare_distance(left: np.ndarray, right: np.ndarray, epsilon: float = 1e-12) -> float:
+def poincare_distance(left: np.ndarray, right: np.ndarray, epsilon: float = 1e-12, curvature: float = 1.0) -> float:
     """Hyperbolic distance in the unit-curvature Poincare ball."""
-    x, y = poincare_project(left), poincare_project(right)
+    if not np.isfinite(curvature) or curvature <= 0:\n        raise ValueError("curvature must be positive and finite")\n    x, y = poincare_project(left, curvature=curvature), poincare_project(right, curvature=curvature)
     if x.shape != y.shape:
         raise ValueError("embedding dimensions differ")
     nx2, ny2 = float(x @ x), float(y @ y)
