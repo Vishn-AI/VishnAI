@@ -80,7 +80,7 @@ def mps_compress(vector: np.ndarray, physical_dimension: int = 2, max_bond_dimen
     if physical_dimension < 2 or max_bond_dimension < 1:
         raise ValueError("invalid tensor dimensions")
     sites = 1
-    padded_size = 1
+    padded_size = physical_dimension
     while padded_size < data.size:
         padded_size *= physical_dimension
         sites += 1
