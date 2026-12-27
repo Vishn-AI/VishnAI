@@ -9,6 +9,13 @@ import {
 } from "../engine/learning/index.js";
 import { buildSessionInspection, summarizeSessionForList } from "../engine/learning/inspection.js";
 import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
+import { runAutonomousResearchCycle } from "../engine/autonomous-research.js";
+import {
+  createCrossrefSearch,
+  persistAutonomousResearchRecord,
+  readAutonomousResearchSources,
+  getAutonomousResearchSummary
+} from "../engine/literature-retrieval.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -47,6 +54,8 @@ export class VishnLearningKernel extends DurableObject {
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS autonomous_research_cycles (cycle_id TEXT PRIMARY KEY, generated_at TEXT NOT NULL, status TEXT NOT NULL, gaps_discovered INTEGER NOT NULL, sources_retrieved INTEGER NOT NULL, record_json TEXT NOT NULL)");
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS research_sources (source_id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL, gap_id TEXT NOT NULL, title TEXT NOT NULL, doi TEXT, url TEXT NOT NULL, retrieved_at TEXT NOT NULL, epistemic_status TEXT NOT NULL, metadata_json TEXT NOT NULL)");
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -61,10 +70,45 @@ export class VishnLearningKernel extends DurableObject {
     });
   }
 
+  async runResearchCycle(input = {}) {
+    await this.ready;
+    const measured = this.engine.measureNativeCapabilities();
+    const openQuestions = Object.entries(measured.domains)
+      .map(([domain, result]) => ({
+        id: "capability-gap:" + domain,
+        question: "Investigate methods to improve native program-induction performance in " + domain,
+        severity: "medium",
+        metric: domain + ".current_policy_solve_rate",
+        baseline: result.current_policy_solve_rate,
+        target: Math.min(1, Number((result.current_policy_solve_rate + 0.05).toFixed(4))),
+        protocol: "Run the registered held-out seeded DSL evaluation for this domain; compare against the recorded baseline using the same task generator and report confidence intervals."
+      }))
+      .sort((a, b) => a.baseline - b.baseline)
+      .slice(0, 2);
+    const searchSources = createCrossrefSearch({ fetchImpl: globalThis.fetch, timeoutMs: 8000, minRelevance: 0.3 });
+    return runAutonomousResearchCycle({
+      cycle_id: input.cycle_id,
+      now: this.engine.nowIso(),
+      open_questions: [...openQuestions, ...(Array.isArray(input.open_questions) ? input.open_questions.slice(0, 4) : [])],
+      max_gaps: 2,
+      max_sources_per_gap: 2
+    }, {
+      searchSources,
+      persist: record => persistAutonomousResearchRecord(this.ctx.storage.sql, record)
+    });
+  }
+
   async scheduledTick() {
     await this.ready;
     const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-    return this.engine.tickScheduler({ allowExternalTraining });
+    const learning = await this.engine.tickScheduler({ allowExternalTraining });
+    let research;
+    try {
+      research = await this.runResearchCycle({ cycle_id: "scheduled-" + crypto.randomUUID() });
+    } catch (error) {
+      research = { status: "failed", error: String(error?.message || error).slice(0, 300) };
+    }
+    return { ...learning, autonomous_research: { status: research.status || "completed", cycle_id: research.cycle_id || null, gaps_discovered: research.gaps_discovered ?? 0, sources_retrieved: research.sources_retrieved ?? 0, error: research.error || null } };
   }
 
   async fetch(request) {
@@ -124,6 +168,13 @@ export class VishnLearningKernel extends DurableObject {
       }, 200, cors);
     }
 
+    if (request.method === "GET" && url.pathname === "/research/autonomous") {
+      return json({
+        summary: getAutonomousResearchSummary(this.ctx.storage.sql),
+        sources: readAutonomousResearchSources(this.ctx.storage.sql, boundedInteger(url.searchParams.get("limit"), 20, 1, 50))
+      }, 200, cors);
+    }
+
     if (request.method === "POST") {
       const declaredLength = Number(request.headers.get("content-length") || 0);
       if (declaredLength > 100_000) return json({ error: "Request body exceeds 100 KB." }, 413, cors);
@@ -134,6 +185,18 @@ export class VishnLearningKernel extends DurableObject {
         body = raw ? JSON.parse(raw) : {};
       } catch {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
+      }
+
+      if (url.pathname === "/research/autonomous") {
+        try {
+          const record = await this.runResearchCycle({
+            cycle_id: body.cycle_id || "operator-" + crypto.randomUUID(),
+            open_questions: Array.isArray(body.open_questions) ? body.open_questions : []
+          });
+          return json({ record, summary: getAutonomousResearchSummary(this.ctx.storage.sql) }, 200, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);
+        }
       }
 
       const researchActions = {
