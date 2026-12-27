@@ -9,6 +9,13 @@ import {
 } from "../engine/learning/index.js";
 import { buildSessionInspection, summarizeSessionForList } from "../engine/learning/inspection.js";
 import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
+import { runAutonomousResearchCycle } from "../engine/autonomous-research.js";
+import {
+  createCrossrefSearch,
+  persistAutonomousResearchRecord,
+  readAutonomousResearchSources,
+  getAutonomousResearchSummary
+} from "../engine/literature-retrieval.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -47,6 +54,8 @@ export class VishnLearningKernel extends DurableObject {
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS autonomous_research_cycles (cycle_id TEXT PRIMARY KEY, generated_at TEXT NOT NULL, status TEXT NOT NULL, gaps_discovered INTEGER NOT NULL, sources_retrieved INTEGER NOT NULL, record_json TEXT NOT NULL)");
+      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS research_sources (source_id TEXT PRIMARY KEY, cycle_id TEXT NOT NULL, gap_id TEXT NOT NULL, title TEXT NOT NULL, doi TEXT, url TEXT NOT NULL, retrieved_at TEXT NOT NULL, epistemic_status TEXT NOT NULL, metadata_json TEXT NOT NULL)");
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -134,6 +143,18 @@ export class VishnLearningKernel extends DurableObject {
         body = raw ? JSON.parse(raw) : {};
       } catch {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
+      }
+
+      if (url.pathname === "/research/autonomous") {
+        try {
+          const record = await this.runResearchCycle({
+            cycle_id: body.cycle_id || "operator-" + crypto.randomUUID(),
+            open_questions: Array.isArray(body.open_questions) ? body.open_questions : []
+          });
+          return json({ record, summary: getAutonomousResearchSummary(this.ctx.storage.sql) }, 200, cors);
+        } catch (error) {
+          return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors);
+        }
       }
 
       const researchActions = {
