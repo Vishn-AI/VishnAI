@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import statistics
 from pathlib import Path
 from sandbox import validate_source
 from typing import Any
@@ -78,35 +79,39 @@ def _run_one(candidate: Path, payload: dict[str, Any], timeout_s: float, memory_
         return measured["result"], elapsed_ms, int(measured.get("peak_rss_mb", 0))
 
 
-def verify_candidate(source: str, timeout_s: float = 5.0, memory_limit_mb: int = 256) -> dict[str, Any]:
+def verify_candidate(source: str, timeout_s: float = 5.0, memory_limit_mb: int = 256, repetitions: int = 3) -> dict[str, Any]:
     validate_source(source)
+    if repetitions < 2 or repetitions > 7:
+        raise ValueError("repetitions must be between 2 and 7")
     with tempfile.TemporaryDirectory(prefix="vishn-candidate-") as tmp:
         candidate = Path(tmp) / "candidate.py"
         candidate.write_text(source, encoding="utf-8")
         compile(source, str(candidate), "exec")
-        first = []
-        second = []
-        latencies = []
-        memory = []
-        for case in BENCHMARKS:
-            out, ms, rss = _run_one(candidate, case["input"], timeout_s, memory_limit_mb)
-            first.append(out)
-            latencies.append(ms)
-            memory.append(rss)
-        for case in BENCHMARKS:
-            out, _, _ = _run_one(candidate, case["input"], timeout_s, memory_limit_mb)
-            second.append(out)
-        deterministic = first == second
+        outputs: list[list[dict[str, Any]]] = []
+        latency_samples: list[list[float]] = [[] for _ in BENCHMARKS]
+        memory: list[int] = []
+        for _ in range(repetitions):
+            iteration = []
+            for index, case in enumerate(BENCHMARKS):
+                out, ms, rss = _run_one(candidate, case["input"], timeout_s, memory_limit_mb)
+                iteration.append(out)
+                latency_samples[index].append(ms)
+                memory.append(rss)
+            outputs.append(iteration)
+        deterministic = all(result == outputs[0] for result in outputs[1:])
+        first = outputs[0]
         correct = sum(a == case["expected"] for a, case in zip(first, BENCHMARKS))
         accuracy = correct / len(BENCHMARKS)
+        case_medians = [statistics.median(samples) for samples in latency_samples]
         return {
             "accuracy": accuracy,
             "loss": 1.0 - accuracy,
             "peak_ram_mb": max(memory, default=0),
-            "latency_ms": sum(latencies) / max(1, len(latencies)),
+            "latency_ms": statistics.median(case_medians),
             "deterministic": deterministic,
             "passed": deterministic and accuracy == 1.0,
-            "cases": len(BENCHMARKS)
+            "cases": len(BENCHMARKS),
+            "repetitions": repetitions
         }
 
 
