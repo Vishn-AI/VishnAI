@@ -5,7 +5,7 @@ import pytest
 from sandbox import validate_source, CandidateRejected
 from synthesizer import synthesize
 from verifier import verify_candidate
-from memory_hdc import encode, poincare_distance, mps_compress
+from memory_hdc import encode, poincare_distance, poincare_project, mps_compress
 
 def test_offline_synthesizer_returns_runnable_candidate(monkeypatch):
     monkeypatch.setenv("VISHN_OFFLINE","1")
@@ -40,6 +40,10 @@ def test_geometry_and_tensor_compression():
     y=encode("b").astype(float)/10000
     assert poincare_distance(x,y)>=0
     assert poincare_distance(x,y,curvature=0.5)>=0
+    with pytest.raises(ValueError):
+        poincare_distance(x,y,curvature=0)
+    with pytest.raises(ValueError):
+        poincare_project(x,curvature=-1)
     result=mps_compress([1,2,3,4],max_bond_dimension=4)
     assert result["sites"]>=1
     assert result["relative_error_estimate"]<1e-8
