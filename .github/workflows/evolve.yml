@@ -1,0 +1,111 @@
+name: Vishn research and operations verification
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "research-engine/**"
+      - "research_engine/**"
+      - "ops/**"
+      - ".github/workflows/evolve.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vishn-research-cycle
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: research-engine/requirements.txt
+      - name: Install research dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r research-engine/requirements.txt
+      - name: Compile Python modules
+        run: python -m compileall -q research-engine research_engine
+      - name: Unit tests
+        run: pytest -q research-engine/tests
+      - name: Co-research CLI smoke test
+        env:
+          VISHN_OFFLINE: "1"
+        run: python -m research_engine.cowork --goal 'CI smoke - verify directive ingestion' --kind hypothesis
+      - name: Offline daemon smoke test
+        working-directory: research-engine
+        env:
+          VISHN_DISABLE_LITERATURE: "1"
+          VISHN_OFFLINE: "1"
+          VISHN_ALLOW_GIT_COMMIT: "0"
+        run: python daemon.py --offline
+      - name: Export edge bundle
+        working-directory: research-engine
+        run: python distiller.py
+      - name: Upload research report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vishn-research-report
+          path: research-engine/artifacts/
+          if-no-files-found: ignore
+
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ops
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ops/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Unit tests
+        run: npm test
+
+  scheduled-evolution:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [research, operations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install research dependencies
+        run: python -m pip install -r research-engine/requirements.txt
+      - name: Run autonomous literature and research cycle
+        working-directory: research-engine
+        env:
+          VISHN_ALLOW_GIT_COMMIT: "1"
+        run: python daemon.py
+      - name: Export verified discoveries
+        working-directory: research-engine
+        run: python distiller.py
+      - name: Commit generated artefacts
+        run: |
+          git config user.name "vishn-research-bot"
+          git config user.email "vishn-research-bot@users.noreply.github.com"
+          git add research-engine/evolution_dataset.jsonl research-engine/artifacts research-engine/data research-engine/FRONTIER.md
+          git diff --cached --quiet || (git commit -m "research: scheduled verified discoveries" && git push)
