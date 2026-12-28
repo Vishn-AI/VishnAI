@@ -32,7 +32,7 @@ async function bodyJson(req) {
   catch { throw Object.assign(new Error("Invalid JSON."), { status: 400 }); }
 }
 
-export async function startLocalVishnServer({ dataDir }) {
+export async function startLocalVishnServer({ dataDir, appDir }) {
   await fs.mkdir(dataDir, { recursive: true, mode: 0o700 });
   const stateFile = path.join(dataDir, "vishn-workspace.json");
   let state = await readJson(stateFile, {
@@ -56,6 +56,11 @@ export async function startLocalVishnServer({ dataDir }) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, "http://127.0.0.1");
+      if (req.method === "GET" && url.pathname === "/") {
+        const html = await fs.readFile(path.join(appDir, "index.html"));
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:" });
+        return res.end(html);
+      }
       if (req.method === "GET" && url.pathname === "/api/status") {
         return send(res, 200, {
           ok: true,
