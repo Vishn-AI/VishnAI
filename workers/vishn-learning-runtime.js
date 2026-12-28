@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { operatorPage } from "./vishn-operator-ui.js";
 import {
   TrainingEngine,
   LearningStore,
@@ -132,6 +133,9 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "vishn-learning-runtime" }, 200, cors);
     }
+    if (request.method === "GET" && url.pathname === "/operator") {
+      return new Response(operatorPage, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+    }
 
     const expected = this.env.VISHN_LEARNING_ADMIN_TOKEN;
     if (!expected) return json({ error: "Learning runtime admin token is not configured." }, 503, cors);
@@ -141,6 +145,14 @@ export class VishnLearningKernel extends DurableObject {
 
     if (request.method === "GET" && url.pathname === "/research") {
       return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
+    }
+    if (request.method === "GET" && url.pathname === "/research/jobs") {
+      return json({ jobs: this.researchScheduler.list() }, 200, cors);
+    }
+    const jobRuns = url.pathname.match(/^\\/research\\/jobs\\/([^/]+)\\/runs$/);
+    if (request.method === "GET" && jobRuns) {
+      try { return json({ runs: this.researchScheduler.runs(decodeURIComponent(jobRuns[1])) }, 200, cors); }
+      catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
     }
 
     if (request.method === "GET" && url.pathname === "/status") {
