@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { answerFounderMessage } from "../engine/founder-conversation.js";
+
+test("founder conversation reports only recorded research objectives", () => {
+  const result = answerFounderMessage("What are we researching?", {
+    research: {
+      objectives: { obj_a: { id: "obj_a", title: "Temporal verification", question: "Can evidence obligations reduce incorrect closures?", status: "open" } },
+      hypotheses: {}, experiments: {}, results: {}, findings: {}
+    },
+    jobs: []
+  });
+  assert.match(result.answer, /Temporal verification/);
+  assert.deepEqual(result.evidence.map(item => item.id), ["obj_a"]);
+  assert.equal(result.mode, "evidence_grounded_native");
+});
+
+test("founder conversation does not invent completed work", () => {
+  const result = answerFounderMessage("What did you accomplish?", {
+    research: { objectives: {}, hypotheses: {}, experiments: {}, results: {}, findings: {} },
+    jobs: []
+  });
+  assert.match(result.answer, /No completed research runs or findings are recorded/);
+});
+
+test("founder conversation explicitly bounds unsupported requests", () => {
+  const result = answerFounderMessage("Derive a new theory of quantum gravity", {});
+  assert.match(result.answer, /does not yet provide unrestricted natural-language reasoning/);
+  assert.equal(result.evidence.length, 0);
+});
+
+test("founder conversation rejects empty and oversized messages", () => {
+  assert.throws(() => answerFounderMessage(" "), /Message must contain/);
+  assert.throws(() => answerFounderMessage("x".repeat(4001)), /Message must contain/);
+});
