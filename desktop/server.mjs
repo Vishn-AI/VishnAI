@@ -2,8 +2,8 @@ import http from "node:http";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { answerFounderMessage } from "../engine/founder-conversation.js";
-import { LearningStore, FileBackend, inspectLearningEventChain } from "../engine/learning/store.js";
+import { answerFounderMessage } from "./runtime/engine/founder-conversation.js";
+import { LearningStore, FileBackend, inspectLearningEventChain } from "./runtime/engine/learning/store.js";
 
 const MAX_BODY = 2 * 1024 * 1024;
 const now = () => new Date().toISOString();
