@@ -32,7 +32,7 @@ export class FounderConversationSqlBackend {
 const record = (id, type, summary) => ({ id, type, summary });
 const date = value => value ? new Date(value).toISOString() : "time unavailable";
 
-export function answerFounderMessage(message, { research, jobs, learningStatus, capabilities, coreResearch } = {}) {
+export function answerFounderMessage(message, { research, jobs, learningStatus, capabilities, coreResearch, previousTurns } = {}) {
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE) {
     throw new Error("Message must contain 1–4,000 characters.");
   }
@@ -45,8 +45,15 @@ export function answerFounderMessage(message, { research, jobs, learningStatus, 
   const jobRows = Array.isArray(jobs) ? jobs : [];
   const evidence = [];
   const lines = [];
+  const previousAssistant = [...(Array.isArray(previousTurns) ? previousTurns : [])].reverse().find(turn => turn.role === "assistant");
+  const isFollowUp = /^(why|explain that|continue|elaborate|what do you mean|tell me more|expand on that)[?!., ]*$/i.test(message.trim());
 
-  if (/(what are we researching|researching now|active research|research status)/.test(q)) {
+  if (isFollowUp && previousAssistant) {
+    lines.push("Conversation context — your follow-up refers to the previous answer:");
+    lines.push(previousAssistant.content.slice(0, 2400));
+    lines.push("That answer was grounded in the records available at the time. Its evidence references are retained below; no additional fact is inferred.");
+    for (const item of previousAssistant.evidence || []) evidence.push(record(item.id, item.type, item.summary));
+  } else if (/(what are we researching|researching now|active research|research status)/.test(q)) {
     lines.push("Research state from the persistent Genesis workspace:");
     if (!objectives.length) lines.push("No Genesis research objectives are recorded.");
     for (const item of objectives.slice(-12)) {
