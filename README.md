@@ -1,6 +1,6 @@
 # Vishn AI — Core Intelligence
 
-Vishn is a research and engineering company focused on artificial intelligence systems. This repository contains its current executable research and engineering core: structured reasoning, specialist coordination, memory, authority controls, verification, evaluation, bounded learning and autonomous research orchestration. Sesha, maintained separately, is Vishn's current business-operations product.
+Vishn is a research and engineering company focused on artificial intelligence systems. This repository contains its current executable research and engineering core: structured reasoning, specialist coordination, memory, authority controls, verification, evaluation, bounded learning and autonomous research orchestration. VIDH, maintained separately, is Vishn's business-operations product.
 
 It is not the public website, a customer interface, a marketing repository or a prompt collection.
 
