@@ -2,12 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { respondToUser } from "../engine/dialogue.js";
 
-test("Vishn identifies itself and distinguishes Vishn from Sesha", () => {
+test("Vishn identifies itself and distinguishes Vishn from VIDH", () => {
   const result = respondToUser({ message: "Who are you?" });
   assert.equal(result.engine, "vishn-independent-intelligence");
   assert.equal(result.intent, "identity");
   assert.match(result.answer, /I am Vishn AI/);
-  assert.match(result.answer, /Sesha is the business-operations system/);
+  assert.match(result.answer, /VIDH is the business-operations system/);
 });
 
 test("Vishn answers workspace status from persisted responsibility records", () => {

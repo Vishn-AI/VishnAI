@@ -32,3 +32,7 @@ head_sampling_rate = 1
 [observability.traces]
 enabled = true
 head_sampling_rate = 0.01
+
+[[services]]
+binding = "RESEARCH_RUNTIME"
+service = "vishn-core-runtime"
