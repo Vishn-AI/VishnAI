@@ -71,7 +71,7 @@ export function respondToUser({ message, context = {} } = {}) {
   const latest = assessments[0] || null;
   const counts = workspaceCounts(responsibilities);
 
-  if (/^(hi|hello|hey)(?:\\s+vishn)?[!. ]*$|^(good morning|good afternoon|good evening)[!. ]*$/.test(q)) {
+  if (/^(hi|hello|hey)(?:\s+vishn)?[!. ]*$|^(good morning|good afternoon|good evening)[!. ]*$/.test(q)) {
     return response("greeting", "Hello. I am Vishn, the intelligence behind VIDH. I can inspect the operational records currently connected to this workspace, explain findings, and help move supported work forward. What should I examine?");
   }
 
