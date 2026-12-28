@@ -31,7 +31,7 @@ test("local desktop persists objectives and founder conversation across restarts
     assert.equal(message.status, 200);
     assert.match((await message.json()).assistant.content, /Temporal verification/);
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    await server.close();
   }
 
   server = await startLocalVishnServer({ dataDir, appDir });
@@ -41,7 +41,7 @@ test("local desktop persists objectives and founder conversation across restarts
     assert.equal(objectives.objectives.length, 1);
     assert.equal(conversation.turns.length, 2);
   } finally {
-    await new Promise(resolve => server.close(resolve));
+    await server.close();
     await fs.rm(root, { recursive: true, force: true });
   }
 });
