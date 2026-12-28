@@ -1,6 +1,6 @@
 # Vishn Desktop — private local workspace
 
-This application is intended to run on the founder's own Windows device. It is not served from the Vishn public website and does not require a Cloudflare Worker, hosted database, or external model provider to open.
+This application runs as a Windows desktop window on the founder's own device. It is not part of the Vishn public website and does not require a Cloudflare Worker, hosted database, or external model provider to open. The local API binds only to 127.0.0.1.
 
 ## Requirements
 
