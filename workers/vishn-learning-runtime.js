@@ -12,6 +12,7 @@ import { buildSessionInspection, summarizeSessionForList } from "../engine/learn
 import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/genesis-workspace.js";
 import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
 import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
+import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -51,6 +52,7 @@ export class VishnLearningKernel extends DurableObject {
       );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
       this.researchScheduler = new PersistentResearchScheduler({ backend: new ResearchJobSqlBackend(ctx.storage.sql), runner: runVishnR001 });
+      this.conversation = new FounderConversationSqlBackend(ctx.storage.sql);
       this.engine = new TrainingEngine({
         store,
         teachers,
@@ -143,6 +145,9 @@ export class VishnLearningKernel extends DurableObject {
       return json({ error: "Unauthorised." }, 401, cors);
     }
 
+    if (request.method === "GET" && url.pathname === "/conversation") {
+      return json({ turns: this.conversation.list(boundedInteger(url.searchParams.get("limit"), 100, 1, 200)) }, 200, cors);
+    }
     if (request.method === "GET" && url.pathname === "/research") {
       return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
     }
@@ -198,6 +203,20 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
+      if (url.pathname === "/conversation") {
+        try {
+          const result = answerFounderMessage(body.message, {
+            research: this.research.snapshot(),
+            jobs: this.researchScheduler.list(),
+            learningStatus: this.engine.getStatus(),
+            capabilities: { assessments: this.engine.store.state.capability_matrix.slice(-100) }
+          });
+          const at = new Date().toISOString();
+          const userTurn = this.conversation.append({ id: crypto.randomUUID(), role: "user", content: body.message.trim(), created_at: at, evidence: [] });
+          const assistantTurn = this.conversation.append({ id: crypto.randomUUID(), role: "assistant", content: result.answer, created_at: result.generated_at, evidence: result.evidence });
+          return json({ user: userTurn, assistant: assistantTurn, mode: result.mode, limitations: result.limitations }, 200, cors);
+        } catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
+      }
       if (url.pathname === "/research/jobs") {
         try { return json({ job: this.researchScheduler.create(body) }, 201, cors); }
         catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
