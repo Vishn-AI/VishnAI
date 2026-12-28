@@ -1,6 +1,6 @@
 # Vishn AI — Core Intelligence
 
-Vishn is a research and engineering company focused on artificial intelligence systems. This repository contains its current executable research and engineering core: structured reasoning, specialist coordination, memory, authority controls, verification, evaluation, bounded learning and autonomous research orchestration. Sesha, maintained separately, is Vishn's current business-operations product.
+Vishn is a research and engineering company focused on artificial intelligence systems. This repository contains its current executable research and engineering core: structured reasoning, specialist coordination, memory, authority controls, verification, evaluation, bounded learning and autonomous research orchestration. VIDH, maintained separately, is Vishn's business-operations product.
 
 It is not the public website, a customer interface, a marketing repository or a prompt collection.
 
@@ -93,11 +93,9 @@ The model-backed conversational, sales and planning endpoints are disabled. A na
 - [Research](https://github.com/Vishn-AI/research): hypotheses, methods, experiments and results.
 - [Website](https://github.com/Vishn-AI/website): public identity and product website.
 
-
 ## Evidence-gated policy evolution
 
 `engine/operational-evolution.js` searches a bounded neighbourhood of operational policy thresholds using directly attributable, independently verified outcomes. It checks training/holdout evidence-reference separation, applies a false-positive ceiling, records the evaluator version and returns candidate policies for review. It does not mutate the live policy, train a foundation model, rewrite source code or establish continuous self-evolution. See `docs/research/evidence-gated-operational-evolution.md` for the hypothesis, prior work, limitations and required experiment.
-
 
 ## Isolated learning laboratory
 
@@ -132,7 +130,6 @@ Admin endpoints (Bearer token required): `/status`, `/sessions`, `/sessions/:id`
 ### Current learning boundary
 
 This is a real, bounded skill-learning laboratory—not a trained foundation model, not general intelligence, and not evidence of parity with Claude or GPT. Its current executable learning domain is a small symbolic list-transformation DSL. The external teacher adapters can be configured, but the scheduled worker is not deployed by a repository commit. A Cloudflare deployment, admin secret and (for external teaching) provider credentials are still required. Production business operations remain a separate system and must not depend on unverified laboratory skill changes.
-
 
 ## Private Genesis research workspace
 
