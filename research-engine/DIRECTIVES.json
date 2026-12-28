@@ -1,4 +1,21 @@
 {
   "version": 1,
-  "directives": []
+  "directives": [
+    {
+      "id": "vishn-continuous-algorithmic-self-improvement",
+      "goal": "Continuously investigate falsifiable improvements to Vishn's bounded algorithmic reasoning and program-synthesis substrate. Prefer mathematical structure, compositional generalisation, efficient numerical algorithms, and stronger independent verification.",
+      "kind": "hypothesis",
+      "recurrence": "continuous",
+      "cycles_completed": 0,
+      "constraints": [
+        "Only claim improvement when the registered benchmark passes exact correctness and reproducible resource comparisons against its control baseline.",
+        "Treat generated hypotheses and literature metadata as unverified until independently checked.",
+        "Do not alter production inference, permissions, constitutional rules, external systems, or customer data.",
+        "Record failed hypotheses and preserve reproducible evidence; do not convert an inconclusive result into a discovery.",
+        "When no teacher endpoint is configured, run the zero-cost deterministic fallback and report its limits rather than implying frontier-model learning."
+      ],
+      "created_at": "2026-12-28T00:00:00Z",
+      "status": "pending"
+    }
+  ]
 }
