@@ -147,5 +147,5 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  return { port: server.address().port, close: () => server.close() };
+  return { port: server.address().port, close: () => new Promise(resolve => server.close(resolve)) };
 }
