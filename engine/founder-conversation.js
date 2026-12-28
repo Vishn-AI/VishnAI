@@ -110,6 +110,15 @@ export function answerFounderMessage(message, { research, jobs, learningStatus, 
     lines.push("Learning runtime state:");
     lines.push("Scheduler: " + (learningStatus?.scheduler?.paused ? "paused" : "not reported as paused") + "; ticks run: " + (learningStatus?.scheduler?.ticks_run ?? "unknown") + ".");
     lines.push("Recorded capability assessments: " + (capabilities?.assessments?.length ?? "unknown") + ".");
+    const teachers = learningStatus?.teachers || [];
+    lines.push("Teacher pool:");
+    if (!teachers.length) lines.push("- No teacher descriptors were returned.");
+    for (const teacher of teachers) {
+      const state = teacher.available_for_training ? "available" : "blocked";
+      const blockers = (teacher.blockers || []).map(item => item.message || item.code).join("; ");
+      lines.push("- " + teacher.label + " (" + teacher.kind + "): " + state + (blockers ? ". Blockers: " + blockers : "."));
+      evidence.push(record(teacher.id, "teacher_provider_status", state));
+    }
     lines.push("This is a bounded skill-learning laboratory. Teacher outputs are untrusted candidate lessons; accepted skill changes require evaluation and remain separate from production inference. This runtime does not train or become a general-purpose foundation model, and no claim of mastering arbitrary subjects is justified.");
   } else {
     const native = respondToUser({ message, context: { responsibilities: [], receivablesAssessments: [] } });
