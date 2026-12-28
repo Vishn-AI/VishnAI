@@ -9,7 +9,8 @@
     "start": "npm run prepare-runtime && electron .",
     "dist:win": "npm run prepare-runtime && electron-builder --win nsis",
     "dist:dir": "npm run prepare-runtime && electron-builder --dir",
-    "prepare-runtime": "node prepare-runtime.mjs"
+    "prepare-runtime": "node prepare-runtime.mjs",
+    "test": "npm run prepare-runtime && node --test tests/*.test.mjs"
   },
   "devDependencies": {
     "electron": "^39.2.7",
