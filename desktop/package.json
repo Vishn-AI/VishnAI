@@ -6,9 +6,10 @@
   "type": "module",
   "main": "main.mjs",
   "scripts": {
-    "start": "electron .",
-    "dist:win": "electron-builder --win nsis",
-    "dist:dir": "electron-builder --dir"
+    "start": "npm run prepare-runtime && electron .",
+    "dist:win": "npm run prepare-runtime && electron-builder --win nsis",
+    "dist:dir": "npm run prepare-runtime && electron-builder --dir",
+    "prepare-runtime": "node prepare-runtime.mjs"
   },
   "devDependencies": {
     "electron": "^39.2.7",
@@ -17,10 +18,31 @@
   "build": {
     "appId": "ai.vishn.desktop",
     "productName": "Vishn",
-    "directories": { "output": "release" },
-    "files": ["main.mjs", "server.mjs", "preload.mjs", "index.html", "../engine/**", "../research/**", "../core/**"],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.mjs",
+      "server.mjs",
+      "preload.cjs",
+      "index.html",
+      "runtime/**"
+    ],
     "asar": true,
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }
