@@ -30,6 +30,15 @@ test("local desktop persists objectives and founder conversation across restarts
     });
     assert.equal(message.status, 200);
     assert.match((await message.json()).assistant.content, /Temporal verification/);
+    const learning = await (await fetch(base + "/api/learning")).json();
+    assert.equal(learning.available, true);
+    assert.ok(learning.training?.scheduler);
+    const paused = await fetch(base + "/api/learning/pause", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ paused: true, reason: "Integration test" })
+    });
+    assert.equal(paused.status, 200);
+    assert.equal((await paused.json()).training.scheduler.paused, true);
   } finally {
     await server.close();
   }
@@ -40,6 +49,8 @@ test("local desktop persists objectives and founder conversation across restarts
     const conversation = await (await fetch("http://127.0.0.1:" + server.port + "/api/conversation")).json();
     assert.equal(objectives.objectives.length, 1);
     assert.equal(conversation.turns.length, 2);
+    const learning = await (await fetch("http://127.0.0.1:" + server.port + "/api/learning")).json();
+    assert.equal(learning.training.scheduler.paused, true);
   } finally {
     await server.close();
     await fs.rm(root, { recursive: true, force: true });
