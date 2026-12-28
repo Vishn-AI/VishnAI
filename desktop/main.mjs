@@ -9,7 +9,7 @@ let windowRef;
 
 app.setName("Vishn");
 app.whenReady().then(async () => {
-  server = await startLocalVishnServer({ dataDir: app.getPath("userData") });
+  server = await startLocalVishnServer({ dataDir: app.getPath("userData"), appDir: here });
   windowRef = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -19,13 +19,12 @@ app.whenReady().then(async () => {
     title: "Vishn",
     webPreferences: {
       preload: path.join(here, "preload.cjs"),
-      additionalArguments: ["--vishn-port=" + server.port],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
     }
   });
-  await windowRef.loadFile(path.join(here, "index.html"), { query: { port: String(server.port) } });
+  await windowRef.loadURL("http://127.0.0.1:" + server.port + "/");
   windowRef.on("closed", () => { windowRef = null; });
 });
 
@@ -33,7 +32,7 @@ app.on("before-quit", () => { server?.close(); });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) app.whenReady().then(async () => {
-    windowRef = new BrowserWindow({ width: 1440, height: 940, minWidth: 980, minHeight: 680, webPreferences: { preload: path.join(here, "preload.cjs"), additionalArguments: ["--vishn-port=" + server.port], contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    windowRef = new BrowserWindow({ width: 1440, height: 940, minWidth: 980, minHeight: 680, webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     await windowRef.loadFile(path.join(here, "index.html"), { query: { port: String(server.port) } });
   });
 });
