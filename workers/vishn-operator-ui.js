@@ -67,7 +67,7 @@ $("tick").onclick=async()=>{if(!confirm("Execute the next approved registered R0
 $("assessment").onclick=async()=>{try{show(await api("/assessment","POST",{}))}catch(e){show(e.message)}};
 $("viewWorkspace").onclick=async()=>{try{const d=await api("/research");$("integrityDetail").textContent=JSON.stringify(d.integrity);show(d)}catch(e){show(e.message)}};
 $("viewStatus").onclick=async()=>{try{show(await api("/status"))}catch(e){show(e.message)}};
-if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(error=>show("Offline shell registration unavailable: "+error.message))}
+if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js?v=2").catch(error=>show("Offline shell registration unavailable: "+error.message))}
 if(token){connect().catch(e=>{connected(false);show("Saved session token could not connect: "+e.message)})}
 </script>
 </body></html>`;
