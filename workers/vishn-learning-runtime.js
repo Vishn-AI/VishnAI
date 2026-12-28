@@ -55,11 +55,15 @@ export class VishnLearningKernel extends DurableObject {
         store = new LearningStore(backend);
         this.learningStoreDiagnostic = store.verifyChain();
       } catch {
-        const events = backend.loadEvents();
-        const diagnosis = inspectLearningEventChain(events);
-        this.learningStoreDiagnostic = diagnosis.ok
-          ? { ok: false, reason: "store_initialization_failed", total_events: events.length }
-          : diagnosis;
+        try {
+          const events = backend.loadEvents();
+          const diagnosis = inspectLearningEventChain(events);
+          this.learningStoreDiagnostic = diagnosis.ok
+            ? { ok: false, reason: "store_initialization_failed", total_events: events.length }
+            : diagnosis;
+        } catch {
+          this.learningStoreDiagnostic = { ok: false, reason: "learning_event_read_failed" };
+        }
       }
       const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
@@ -158,7 +162,7 @@ export class VishnLearningKernel extends DurableObject {
           coreResearch = { configured: true, reachable: false };
         }
       }
-      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", learning_store_integrity: this.learningStoreDiagnostic, core_research: coreResearch }, 200, cors);
+      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", core_research: coreResearch }, 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
       return json({
