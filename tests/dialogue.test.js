@@ -7,7 +7,7 @@ test("Vishn identifies itself and distinguishes Vishn from Sesha", () => {
   assert.equal(result.engine, "vishn-independent-intelligence");
   assert.equal(result.intent, "identity");
   assert.match(result.answer, /I am Vishn AI/);
-  assert.match(result.answer, /Sesha is the business-operations system/);
+  assert.match(result.answer, /VIDH is the business-operations system/);
 });
 
 test("Vishn answers workspace status from persisted responsibility records", () => {
