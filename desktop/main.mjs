@@ -33,7 +33,7 @@ app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(
 app.on("activate", () => {
   if (BrowserWindow.getAllWindows().length === 0) app.whenReady().then(async () => {
     windowRef = new BrowserWindow({ width: 1440, height: 940, minWidth: 980, minHeight: 680, webPreferences: { preload: path.join(here, "preload.cjs"), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-    await windowRef.loadFile(path.join(here, "index.html"), { query: { port: String(server.port) } });
+    await windowRef.loadURL("http://127.0.0.1:" + server.port + "/");
   });
 });
 
