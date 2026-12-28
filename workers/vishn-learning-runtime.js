@@ -13,6 +13,7 @@ import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/gene
 import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
 import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
 import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
+import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -199,6 +200,10 @@ export class VishnLearningKernel extends DurableObject {
       }));
       if (results.some(item => item.status >= 500)) return json({ error: "One or more research runtime reads failed.", results }, 503, cors);
       return json({ research_runtime: results }, 200, cors);
+    }
+    if (request.method === "GET" && url.pathname === "/vidh/status") {
+      const result = await inspectVidhRuntime(this.env.VIDH_RUNTIME);
+      return json(result, result.state === "unavailable" || result.state === "not_configured" ? 503 : 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/research") {
       return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
