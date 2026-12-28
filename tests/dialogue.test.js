@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { respondToUser } from "../engine/dialogue.js";
 
-test("Vishn identifies itself and distinguishes Vishn from Sesha", () => {
+test("Vishn identifies itself and distinguishes Vishn from VIDH", () => {
   const result = respondToUser({ message: "Who are you?" });
   assert.equal(result.engine, "vishn-independent-intelligence");
   assert.equal(result.intent, "identity");
