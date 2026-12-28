@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { answerFounderMessage } from "./runtime/engine/founder-conversation.js";
 import { LearningStore, FileBackend, inspectLearningEventChain } from "./runtime/engine/learning/store.js";
+import { TrainingEngine } from "./runtime/engine/learning/training-engine.js";
 
 const MAX_BODY = 2 * 1024 * 1024;
 const now = () => new Date().toISOString();
@@ -44,6 +45,7 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
     notes: []
   });
   let learningStore = null;
+  let trainingEngine = null;
   let learningDiagnostic = { state: "not_initialized" };
   try {
     learningStore = new LearningStore(new FileBackend(path.join(dataDir, "learning")));
@@ -51,6 +53,19 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
   } catch (error) {
     learningDiagnostic = { state: "read_only_recovery_required", message: error.message };
   }
+  if (learningStore) {
+    trainingEngine = new TrainingEngine({ store: learningStore, autoAssessOnStart: true, retentionDelayMs: 60_000 });
+  }
+  // Autonomous native training runs while the desktop process is open. It is deliberately
+  // bounded to the registered synthetic DSL curriculum; it does not imply general-model learning.
+  const autonomyKickoff = trainingEngine ? setTimeout(() => {
+    void trainingEngine.tickScheduler({ allowExternalTraining: false });
+  }, 10_000) : null;
+  const autonomyTimer = trainingEngine ? setInterval(() => {
+    void trainingEngine.tickScheduler({ allowExternalTraining: false });
+  }, 15 * 60 * 1000) : null;
+  autonomyKickoff?.unref?.();
+  autonomyTimer?.unref?.();
 
   const persist = () => writeJsonAtomic(stateFile, state);
   const server = http.createServer(async (req, res) => {
@@ -72,7 +87,8 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
           documents: state.documents.length,
           learning: learningDiagnostic,
           external_network_required: false,
-          model_provider: null
+          model_provider: null,
+          learning_scheduler: trainingEngine?.getStatus().scheduler || null
         });
       }
       if (req.method === "GET" && url.pathname === "/api/conversation") {
@@ -136,7 +152,25 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
         return document ? send(res, 200, { document }) : send(res, 404, { error: "Document not found." });
       }
       if (req.method === "GET" && url.pathname === "/api/learning") {
-        return send(res, 200, { diagnostic: learningDiagnostic, available: Boolean(learningStore), summary: learningStore ? learningStore.publicSummary() : null });
+        return send(res, 200, {
+          diagnostic: learningDiagnostic,
+          available: Boolean(learningStore),
+          summary: learningStore ? learningStore.publicSummary() : null,
+          training: trainingEngine ? trainingEngine.getStatus() : null,
+          scope: "Native autonomous training is limited to registered synthetic program-induction tasks; it does not train a general-purpose language model."
+        });
+      }
+      if (req.method === "POST" && url.pathname === "/api/learning/tick") {
+        if (!trainingEngine) return send(res, 503, { error: "Learning store is unavailable; autonomous training is disabled." });
+        const result = await trainingEngine.tickScheduler({ allowExternalTraining: false });
+        return send(res, 200, { result, training: trainingEngine.getStatus() });
+      }
+      if (req.method === "POST" && url.pathname === "/api/learning/pause") {
+        if (!trainingEngine) return send(res, 503, { error: "Learning store is unavailable; scheduler controls are disabled." });
+        const input = await bodyJson(req);
+        if (typeof input.paused !== "boolean") return send(res, 400, { error: "paused must be a boolean." });
+        const result = trainingEngine.setSchedulerPaused(input.paused, input.reason || "Founder setting", "founder");
+        return send(res, 200, { result, training: trainingEngine.getStatus() });
       }
       return send(res, 404, { error: "Route not found." });
     } catch (error) {
@@ -147,5 +181,9 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
-  return { port: server.address().port, close: () => new Promise(resolve => server.close(resolve)) };
+  return { port: server.address().port, close: () => {
+    if (autonomyKickoff) clearTimeout(autonomyKickoff);
+    if (autonomyTimer) clearInterval(autonomyTimer);
+    return new Promise(resolve => server.close(resolve));
+  } };
 }
