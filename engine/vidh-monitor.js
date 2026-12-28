@@ -19,7 +19,8 @@ const count = value => Number.isSafeInteger(Number(value)) && Number(value) >= 0
  * Never returns customer records, credentials, raw errors, or responsibility titles.
  */
 export async function inspectVidhRuntime(binding, { clock = () => new Date() } = {}) {
-  const observedAt = (clock() instanceof Date ? clock() : new Date(clock())).toISOString();
+  const now = clock();
+  const observedAt = (now instanceof Date ? now : new Date(now)).toISOString();
   if (!binding || typeof binding.fetch !== "function") {
     return { service: "VIDH", state: "not_configured", observed_at: observedAt, reason: "service_binding_missing" };
   }
