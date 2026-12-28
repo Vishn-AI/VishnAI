@@ -31,7 +31,7 @@ export class FounderConversationSqlBackend {
 const record = (id, type, summary) => ({ id, type, summary });
 const date = value => value ? new Date(value).toISOString() : "time unavailable";
 
-export function answerFounderMessage(message, { research, jobs, learningStatus, capabilities } = {}) {
+export function answerFounderMessage(message, { research, jobs, learningStatus, capabilities, coreResearch } = {}) {
   if (typeof message !== "string" || !message.trim() || message.length > MAX_MESSAGE) {
     throw new Error("Message must contain 1–4,000 characters.");
   }
@@ -53,6 +53,14 @@ export function answerFounderMessage(message, { research, jobs, learningStatus, 
       evidence.push(record(item.id, "genesis_objective", item.title));
     }
     lines.push("Registered hypotheses: " + hypotheses.length + "; experiments: " + experiments.length + "; results: " + results.length + "; findings: " + findings.length + ".");
+    if (coreResearch) {
+      lines.push("Persistent core research runtime: " + coreResearch.cycles_completed + " cycles; " + coreResearch.experiments_executed + " experiment records; " + coreResearch.verified_experiments + " locally verified experiment runs; latest cycle " + date(coreResearch.last_cycle_at) + ".");
+      lines.push("Literature retrieval: " + (coreResearch.literature_research?.sources_retrieved ?? "unknown") + " bibliographic records retrieved. These are metadata leads, not reviewed full-text evidence.");
+      lines.push("Research boundary: " + coreResearch.capability_boundary);
+      evidence.push(record("vishn-core-status", "runtime_status", "Persistent core research runtime status"));
+    } else {
+      lines.push("Core research runtime status could not be retrieved in this request.");
+    }
   } else if (/(what did you accomplish|what have you done|accomplishments|completed work|what happened while|while i was away)/.test(q)) {
     lines.push("Recorded activity (not inferred):");
     if (!jobRows.length && !results.length && !findings.length) lines.push("No completed research runs or findings are recorded.");
@@ -67,6 +75,11 @@ export function answerFounderMessage(message, { research, jobs, learningStatus, 
     for (const finding of findings.slice(-8)) {
       lines.push("- Finding " + finding.id + ": " + finding.status + " — " + finding.statement);
       evidence.push(record(finding.id, "research_finding", finding.status));
+    }
+    if (coreResearch) {
+      lines.push("Core research runtime: " + coreResearch.cycles_completed + " cycles, " + coreResearch.experiments_executed + " registered experiment executions, " + coreResearch.verified_experiments + " locally verified runs. Last cycle: " + date(coreResearch.last_cycle_at) + ".");
+      lines.push("Latest literature retrieval status: " + (coreResearch.literature_research?.last_status || "not reported") + "; records retrieved: " + (coreResearch.literature_research?.sources_retrieved ?? "unknown") + ". Metadata is not equivalent to paper review.");
+      evidence.push(record("vishn-core-status", "runtime_status", "Persistent core research runtime status"));
     }
   } else if (/(why.*(fail|failed)|failed.*experiment|experiment.*fail)/.test(q)) {
     const failed = jobRows.filter(job => job.status === "failed");
