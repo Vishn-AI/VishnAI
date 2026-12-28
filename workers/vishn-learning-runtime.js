@@ -148,6 +148,17 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "GET" && url.pathname === "/conversation") {
       return json({ turns: this.conversation.list(boundedInteger(url.searchParams.get("limit"), 100, 1, 200)) }, 200, cors);
     }
+    if (request.method === "GET" && url.pathname === "/core-research") {
+      if (!this.env.RESEARCH_RUNTIME) return json({ error: "Research runtime service binding is not configured." }, 503, cors);
+      const paths = ["/status", "/research/gaps", "/research/literature", "/research/latest"];
+      const results = await Promise.all(paths.map(async path => {
+        const response = await this.env.RESEARCH_RUNTIME.fetch("https://vishn-core-runtime" + path);
+        const data = await response.json().catch(() => ({ error: "Invalid research runtime response." }));
+        return { path, status: response.status, data };
+      }));
+      if (results.some(item => item.status >= 500)) return json({ error: "One or more research runtime reads failed.", results }, 503, cors);
+      return json({ research_runtime: results }, 200, cors);
+    }
     if (request.method === "GET" && url.pathname === "/research") {
       return json({ workspace: this.research.snapshot(), integrity: this.research.verifyChain() }, 200, cors);
     }
@@ -205,11 +216,17 @@ export class VishnLearningKernel extends DurableObject {
 
       if (url.pathname === "/conversation") {
         try {
+          let coreResearch = null;
+          if (this.env.RESEARCH_RUNTIME) {
+            const response = await this.env.RESEARCH_RUNTIME.fetch("https://vishn-core-runtime/status");
+            if (response.ok) coreResearch = await response.json();
+          }
           const result = answerFounderMessage(body.message, {
             research: this.research.snapshot(),
             jobs: this.researchScheduler.list(),
             learningStatus: this.engine.getStatus(),
-            capabilities: { assessments: this.engine.store.state.capability_matrix.slice(-100) }
+            capabilities: { assessments: this.engine.store.state.capability_matrix.slice(-100) },
+            coreResearch
           });
           const at = new Date().toISOString();
           const userTurn = this.conversation.append({ id: crypto.randomUUID(), role: "user", content: body.message.trim(), created_at: at, evidence: [] });
