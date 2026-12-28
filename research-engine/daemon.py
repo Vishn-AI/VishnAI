@@ -7,7 +7,7 @@ from memory_hdc import AssociativeMemory
 from verifier import pareto_frontier, verify_candidate, dominates
 from synthesizer import synthesize
 from sandbox import validate_source, CandidateRejected, run_candidate
-from cowork import load as load_directives
+from cowork import load as load_directives, complete_cycle
 from literature import fetch_recent
 from evolver import fast_evolve
 
@@ -145,11 +145,11 @@ def run_cycle(offline=False):
       "winners":[x["name"] for x in winners],"frontier":frontier}
     (ARTIFACTS/"latest-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     update_frontier(report,failures,[d.get("goal","") for d in pending])
-    # A directive is marked processed only after a complete cycle has evaluated it.
+    # One-shot directives close after evaluation. Continuous directives remain
+    # queued and are revisited on every scheduled cycle until the founder pauses
+    # or removes them. A cycle is counted only after synthesis and evaluation.
     if pending:
-        data=load_directives()
-        for d in data.get("directives",[]):
-            if d.get("status")=="pending": d["status"]="evaluated"; d["evaluated_at"]=timestamp
+        data=complete_cycle(load_directives(), timestamp)
         (ROOT/"DIRECTIVES.json").write_text(json.dumps(data,indent=2)+"\n",encoding="utf-8")
     report["committed"]=git_commit_artifacts()
     return report
