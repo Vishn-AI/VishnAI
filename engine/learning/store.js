@@ -22,6 +22,40 @@ function canonical(value) {
   return JSON.stringify(value);
 }
 export const hashEventBody = body => createHash("sha256").update(canonical(body)).digest("hex");
+
+export function inspectLearningEventChain(events = []) {
+  let previous = GENESIS_HASH;
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index];
+    const expectedSequence = index + 1;
+    const body = {
+      seq: event.seq, id: event.id, type: event.type, at: event.at,
+      actor: event.actor, data: event.data, prev_hash: event.prev_hash
+    };
+    const expectedHash = hashEventBody(body);
+    const mismatch = event.seq !== expectedSequence ? "sequence"
+      : event.prev_hash !== previous ? "previous_hash"
+      : expectedHash !== event.hash ? "event_hash" : null;
+    if (mismatch) {
+      return {
+        ok: false,
+        broken_at_seq: event.seq,
+        verified_events: index,
+        total_events: events.length,
+        mismatch,
+        expected_sequence: expectedSequence,
+        expected_previous_hash: previous,
+        stored_previous_hash: event.prev_hash,
+        expected_hash: expectedHash,
+        stored_hash: event.hash,
+        event_type: event.type,
+        data_keys: Object.keys(event.data || {})
+      };
+    }
+    previous = event.hash;
+  }
+  return { ok: true, verified_events: events.length, total_events: events.length, head_hash: previous };
+}
 const clone = value => structuredClone(value);
 
 function initialState() {
@@ -225,16 +259,9 @@ export class LearningStore {
     this.clock = clock;
     this.state = initialState();
     const events = this.backend.loadEvents();
-    let prev = GENESIS_HASH;
-    events.forEach((event, index) => {
-      const expectedSeq = index + 1;
-      const body = { seq: event.seq, id: event.id, type: event.type, at: event.at, actor: event.actor, data: event.data, prev_hash: event.prev_hash };
-      if (event.seq !== expectedSeq || event.prev_hash !== prev || hashEventBody(body) !== event.hash) {
-        throw new Error(`Learning event chain integrity failure at sequence ${event.seq}.`);
-      }
-      this.state = applyEvent(this.state, event);
-      prev = event.hash;
-    });
+    const integrity = inspectLearningEventChain(events);
+    if (!integrity.ok) throw new Error(`Learning event chain integrity failure at sequence ${integrity.broken_at_seq}.`);
+    for (const event of events) this.state = applyEvent(this.state, event);
   }
 
   nowIso() {
@@ -259,17 +286,7 @@ export class LearningStore {
   }
 
   verifyChain() {
-    const events = this.backend.loadEvents();
-    let prev = GENESIS_HASH;
-    for (let i = 0; i < events.length; i++) {
-      const e = events[i];
-      const body = { seq: e.seq, id: e.id, type: e.type, at: e.at, actor: e.actor, data: e.data, prev_hash: e.prev_hash };
-      if (e.seq !== i + 1 || e.prev_hash !== prev || hashEventBody(body) !== e.hash) {
-        return { ok: false, broken_at_seq: e.seq, verified_events: i };
-      }
-      prev = e.hash;
-    }
-    return { ok: true, verified_events: events.length, head_hash: prev };
+    return inspectLearningEventChain(this.backend.loadEvents());
   }
 
   upsertTeacher(info) { this.append("TEACHER_UPSERT", info, info.id || "system"); return clone(this.state.teachers[info.id]); }
