@@ -247,7 +247,8 @@ export class VishnLearningKernel extends DurableObject {
             jobs: this.researchScheduler.list(),
             learningStatus: this.engine.getStatus(),
             capabilities: { assessments: this.engine.store.state.capability_matrix.slice(-100) },
-            coreResearch
+            coreResearch,
+            previousTurns: this.conversation.list(20)
           });
           const at = new Date().toISOString();
           const userTurn = this.conversation.append({ id: crypto.randomUUID(), role: "user", content: body.message.trim(), created_at: at, evidence: [] });
