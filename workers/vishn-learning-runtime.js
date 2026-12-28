@@ -189,9 +189,15 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "GET" && url.pathname === "/conversation") {
       return json({ turns: this.conversation.list(boundedInteger(url.searchParams.get("limit"), 100, 1, 200)) }, 200, cors);
     }
-    if (request.method === "GET" && url.pathname === "/core-research") {
+    if (request.method === "GET" && url.pathname.startsWith("/core-research")) {
       if (!this.env.RESEARCH_RUNTIME) return json({ error: "Research runtime service binding is not configured." }, 503, cors);
-      const paths = ["/status", "/research/gaps", "/research/literature", "/research/latest"];
+      const routeMap = {
+        "/core-research": ["/status", "/research/gaps"],
+        "/core-research/literature": ["/research/literature"],
+        "/core-research/latest": ["/research/latest"]
+      };
+      const paths = routeMap[url.pathname];
+      if (!paths) return json({ error: "Not found." }, 404, cors);
       const results = await Promise.all(paths.map(async path => {
         const response = await this.env.RESEARCH_RUNTIME.fetch("https://vishn-core-runtime" + path);
         const data = await response.json().catch(() => ({ error: "Invalid research runtime response." }));
