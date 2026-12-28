@@ -33,6 +33,9 @@ test("local desktop persists objectives and founder conversation across restarts
     const learning = await (await fetch(base + "/api/learning")).json();
     assert.equal(learning.available, true);
     assert.ok(learning.training?.scheduler);
+    const research = await (await fetch(base + "/api/research")).json();
+    assert.deepEqual(research.cycles, []);
+    assert.equal(research.running, false);
     const paused = await fetch(base + "/api/learning/pause", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ paused: true, reason: "Integration test" })
