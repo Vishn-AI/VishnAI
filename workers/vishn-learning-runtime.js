@@ -135,6 +135,27 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "GET" && url.pathname === "/health") {
       return json({ ok: true, service: "vishn-learning-runtime" }, 200, cors);
     }
+    if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
+      return json({
+        id: "/operator",
+        name: "Vishn Founder Workspace",
+        short_name: "Vishn",
+        description: "Private research and operations workspace.",
+        start_url: "/operator",
+        scope: "/",
+        display: "standalone",
+        background_color: "#11110f",
+        theme_color: "#11110f",
+        icons: [{ src: "/app-icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any maskable" }]
+      }, 200, { "content-type": "application/manifest+json", "cache-control": "public, max-age=3600" });
+    }
+    if (request.method === "GET" && url.pathname === "/app-icon.svg") {
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#11110f"/><path d="M116 132h52l88 226 88-226h52L276 404h-40z" fill="#eeeade"/><path d="M214 132h84v18h-84z" fill="#c4a77b"/></svg>', { headers: { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400", "x-content-type-options": "nosniff" } });
+    }
+    if (request.method === "GET" && url.pathname === "/sw.js") {
+      const source = `const CACHE="vishn-founder-shell-v1";self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(["/operator","/manifest.webmanifest","/app-icon.svg"]))));self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))));self.addEventListener("fetch",event=>{const url=new URL(event.request.url);if(event.request.method!=="GET"||url.origin!==self.location.origin||url.pathname.startsWith("/conversation")||url.pathname.startsWith("/research")||url.pathname==="/status"||url.pathname==="/core-research")return;event.respondWith(fetch(event.request).then(response=>{if(response.ok&&["/operator","/manifest.webmanifest","/app-icon.svg"].includes(url.pathname)){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put(event.request,copy))}return response}).catch(()=>caches.match(event.request).then(cached=>cached||new Response("Vishn is offline. Reconnect to access live research and persistent work.",{status:503,headers:{"content-type":"text/plain; charset=utf-8"}}))))});`;
+      return new Response(source, { headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/" } });
+    }
     if (request.method === "GET" && url.pathname === "/operator") {
       return new Response(operatorPage, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
     }
