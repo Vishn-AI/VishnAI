@@ -1,3 +1,7 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cowork import complete_cycle
 
 def test_one_shot_directive_closes_after_evaluation():
