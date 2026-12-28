@@ -36,3 +36,7 @@ head_sampling_rate = 0.01
 [[services]]
 binding = "RESEARCH_RUNTIME"
 service = "vishn-core-runtime"
+
+[[services]]
+binding = "VIDH_RUNTIME"
+service = "sesha-api"
