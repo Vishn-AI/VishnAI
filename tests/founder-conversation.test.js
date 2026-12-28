@@ -56,3 +56,11 @@ test("founder conversation reuses the existing native dialogue engine", () => {
   assert.match(result.answer, /I am Vishn|Hello/);
   assert.equal(result.mode, "evidence_grounded_native");
 });
+
+test("founder conversation resolves short follow-ups from the previous persisted answer", () => {
+  const result = answerFounderMessage("Why?", {
+    previousTurns: [{ role: "assistant", content: "Four registered experiments completed.", evidence: [{ id: "cycle-4", type: "research_cycle", summary: "cycle 4" }] }]
+  });
+  assert.match(result.answer, /Four registered experiments completed/);
+  assert.ok(result.evidence.some(item => item.id === "cycle-4"));
+});
