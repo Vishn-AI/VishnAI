@@ -52,9 +52,9 @@ $("refreshMemory").onclick=async()=>{try{show(await loadMemory())}catch(e){$("me
 $("viewMemory").onclick=async()=>{try{const d=await api("/memory");show(d.memory||d)}catch(e){show(e.message)}};
 $("viewLearningObjectives").onclick=async()=>{try{const d=await api("/memory");show(d.learning_objectives||[])}catch(e){show(e.message)}};
 $("refreshCoreResearch").onclick=async()=>{try{show(await loadCoreResearch())}catch(e){$("coreResearchState").textContent=e.message;show(e.message)}};
-$("viewCoreLiterature").onclick=async()=>{try{const d=await api("/core-research");show(d.research_runtime?.find(x=>x.path==="/research/literature")?.data||d)}catch(e){show(e.message)}};
+$("viewCoreLiterature").onclick=async()=>{try{const d=await api("/core-research/literature");show(d.research_runtime?.[0]?.data||d)}catch(e){show(e.message)}};
 $("viewCoreGaps").onclick=async()=>{try{const d=await api("/core-research");show(d.research_runtime?.find(x=>x.path==="/research/gaps")?.data||d)}catch(e){show(e.message)}};
-$("viewCoreLatest").onclick=async()=>{try{const d=await api("/core-research");show(d.research_runtime?.find(x=>x.path==="/research/latest")?.data||d)}catch(e){show(e.message)}};
+$("viewCoreLatest").onclick=async()=>{try{const d=await api("/core-research/latest");show(d.research_runtime?.[0]?.data||d)}catch(e){show(e.message)}};
 $("connect").onclick=async()=>{try{await connect()}catch(e){connected(false);show(e.message)}};
 $("disconnect").onclick=()=>{token="";sessionStorage.removeItem("vishn_operator_token");$("token").value="";connected(false);show("Disconnected. The token was removed from this tab's session storage.")};
 $("refresh").onclick=async()=>{try{await connect()}catch(e){show(e.message)}};
