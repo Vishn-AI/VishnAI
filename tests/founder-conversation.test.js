@@ -50,3 +50,9 @@ test("founder conversation includes live core research counts without overstatin
   assert.match(result.answer, /not reviewed full-text evidence/);
   assert.ok(result.evidence.some(item => item.id === "vishn-core-status"));
 });
+
+test("founder conversation reuses the existing native dialogue engine", () => {
+  const result = answerFounderMessage("Hello Vishn", {});
+  assert.match(result.answer, /I am Vishn|Hello/);
+  assert.equal(result.mode, "evidence_grounded_native");
+});
