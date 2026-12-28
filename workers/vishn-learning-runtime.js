@@ -133,7 +133,16 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, service: "vishn-learning-runtime" }, 200, cors);
+      let coreResearch = { configured: Boolean(this.env.RESEARCH_RUNTIME), reachable: false };
+      if (this.env.RESEARCH_RUNTIME) {
+        try {
+          const response = await this.env.RESEARCH_RUNTIME.fetch("https://vishn-core-runtime/health");
+          coreResearch = { configured: true, reachable: response.ok, status: response.status };
+        } catch {
+          coreResearch = { configured: true, reachable: false };
+        }
+      }
+      return json({ ok: true, service: "vishn-learning-runtime", core_research: coreResearch }, 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
       return json({
