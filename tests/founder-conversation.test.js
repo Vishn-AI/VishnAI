@@ -33,3 +33,20 @@ test("founder conversation rejects empty and oversized messages", () => {
   assert.throws(() => answerFounderMessage(" "), /Message must contain/);
   assert.throws(() => answerFounderMessage("x".repeat(4001)), /Message must contain/);
 });
+
+test("founder conversation includes live core research counts without overstating literature", () => {
+  const result = answerFounderMessage("What are we researching?", {
+    research: { objectives: {}, hypotheses: {}, experiments: {}, results: {}, findings: {} },
+    jobs: [],
+    coreResearch: {
+      cycles_completed: 4, experiments_executed: 24, verified_experiments: 20,
+      last_cycle_at: "2026-12-28T10:00:00.000Z",
+      literature_research: { sources_retrieved: 3 },
+      capability_boundary: "Six registered synthetic experiments."
+    }
+  });
+  assert.match(result.answer, /4 cycles/);
+  assert.match(result.answer, /3 bibliographic records/);
+  assert.match(result.answer, /not reviewed full-text evidence/);
+  assert.ok(result.evidence.some(item => item.id === "vishn-core-status"));
+});
