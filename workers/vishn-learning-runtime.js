@@ -166,6 +166,26 @@ export class VishnLearningKernel extends DurableObject {
       return json({ error: "Unauthorised." }, 401, cors);
     }
 
+    if (request.method === "GET" && url.pathname === "/memory") {
+      const state = this.engine.store.state;
+      const memory = state.memory || {};
+      return json({
+        event_count: state.event_count,
+        last_hash: state.last_hash,
+        memory: {
+          working: memory.working || {},
+          episodic: (memory.episodic || []).slice(-30),
+          semantic: (memory.semantic || []).slice(-30),
+          procedural: (memory.procedural || []).slice(-30),
+          relational: (memory.relational || []).slice(-30),
+          temporal: (memory.temporal || []).slice(-30),
+          experience: (memory.experience || []).slice(-30),
+          provenance: (memory.provenance || []).slice(-30)
+        },
+        learning_objectives: (state.objectives || []).slice(-50),
+        teachers: this.engine.teacherDescriptors()
+      }, 200, cors);
+    }
     if (request.method === "GET" && url.pathname === "/conversation") {
       return json({ turns: this.conversation.list(boundedInteger(url.searchParams.get("limit"), 100, 1, 200)) }, 200, cors);
     }
