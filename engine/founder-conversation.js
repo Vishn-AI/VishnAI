@@ -1,3 +1,4 @@
+import { respondToUser } from "./dialogue.js";
 const clone = value => structuredClone(value);
 const MAX_TURNS = 400;
 const MAX_MESSAGE = 4000;
@@ -111,8 +112,10 @@ export function answerFounderMessage(message, { research, jobs, learningStatus, 
     lines.push("Recorded capability assessments: " + (capabilities?.assessments?.length ?? "unknown") + ".");
     lines.push("This is a bounded skill-learning laboratory. Teacher outputs are untrusted candidate lessons; accepted skill changes require evaluation and remain separate from production inference. This runtime does not train or become a general-purpose foundation model, and no claim of mastering arbitrary subjects is justified.");
   } else {
-    lines.push("I can answer questions grounded in the current Genesis research records, scheduled research jobs, learning sessions and capability assessments. This runtime does not yet provide unrestricted natural-language reasoning or web research from this conversation.");
-    lines.push("Try asking about current research, completed work, failed jobs, next eligible research steps, or the recorded learning state.");
+    const native = respondToUser({ message, context: { responsibilities: [], receivablesAssessments: [] } });
+    lines.push(native.answer);
+    if (native.suggested_next_step) lines.push("Suggested next step: " + native.suggested_next_step);
+    for (const item of native.evidence || []) evidence.push(record(item.ref, item.source, item.observed_at || ""));
   }
 
   return {
