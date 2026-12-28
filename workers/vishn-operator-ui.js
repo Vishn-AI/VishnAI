@@ -4,7 +4,11 @@ export const operatorPage = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#11110f">
-<title>Vishn — Operator</title>
+<meta name="description" content="Private founder workspace for Vishn research, learning and approved work.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/app-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app-icon.svg">
+<title>Vishn — Founder Workspace</title>
 <style>
 :root{color-scheme:dark;--bg:#11110f;--panel:#1a1a17;--line:#34342e;--text:#eeeade;--muted:#aaa99d;--accent:#c4a77b;--green:#9cbd9c;--red:#d49b91}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}
@@ -52,6 +56,7 @@ $("tick").onclick=async()=>{if(!confirm("Execute the next approved registered R0
 $("assessment").onclick=async()=>{try{show(await api("/assessment","POST",{}))}catch(e){show(e.message)}};
 $("viewWorkspace").onclick=async()=>{try{const d=await api("/research");$("integrityDetail").textContent=JSON.stringify(d.integrity);show(d)}catch(e){show(e.message)}};
 $("viewStatus").onclick=async()=>{try{show(await api("/status"))}catch(e){show(e.message)}};
+if("serviceWorker" in navigator){navigator.serviceWorker.register("/sw.js").catch(error=>show("Offline shell registration unavailable: "+error.message))}
 if(token){connect().catch(e=>{connected(false);show("Saved session token could not connect: "+e.message)})}
 </script>
 </body></html>`;
