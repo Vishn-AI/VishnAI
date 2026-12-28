@@ -5,6 +5,9 @@ import { randomUUID } from "node:crypto";
 import { answerFounderMessage } from "./runtime/engine/founder-conversation.js";
 import { LearningStore, FileBackend, inspectLearningEventChain } from "./runtime/engine/learning/store.js";
 import { TrainingEngine } from "./runtime/engine/learning/training-engine.js";
+import { runAutonomousResearchCycle } from "./runtime/engine/autonomous-research.js";
+import { buildSelfModel } from "./runtime/engine/self-model.js";
+import { createCrossrefSearch } from "./runtime/engine/literature-retrieval.js";
 
 const MAX_BODY = 2 * 1024 * 1024;
 const now = () => new Date().toISOString();
@@ -42,8 +45,10 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
     conversation: [],
     objectives: [],
     documents: [],
-    notes: []
+    notes: [],
+    research_cycles: []
   });
+  if (!Array.isArray(state.research_cycles)) state.research_cycles = [];
   let learningStore = null;
   let trainingEngine = null;
   let learningDiagnostic = { state: "not_initialized" };
@@ -61,6 +66,31 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
   const autonomyKickoff = trainingEngine ? setTimeout(() => {
     void trainingEngine.tickScheduler({ allowExternalTraining: false });
   }, 10_000) : null;
+  const searchSources = createCrossrefSearch({ timeoutMs: 8000, maxResponseChars: 512000, minRelevance: 0.25 });
+  let researchBusy = false;
+  const runResearchTick = async () => {
+    if (researchBusy) return { status: "already_running" };
+    researchBusy = true;
+    try {
+      return await runAutonomousResearchCycle({
+        self_model: buildSelfModel(),
+        open_questions: state.objectives.filter(item => item.status === "open").map(item => ({
+          id: item.id, question: item.question, severity: "high"
+        })),
+        max_gaps: 8,
+        max_sources_per_gap: 3
+      }, {
+        searchSources,
+        persist: async record => {
+          state.research_cycles.unshift(record);
+          state.research_cycles = state.research_cycles.slice(0, 50);
+          await persist();
+        }
+      });
+    } finally { researchBusy = false; }
+  };
+  const researchKickoff = setTimeout(() => { void runResearchTick().catch(() => {}); }, 30_000);
+  const researchTimer = setInterval(() => { void runResearchTick().catch(() => {}); }, 60 * 60 * 1000);
   const autonomyTimer = trainingEngine ? setInterval(() => {
     void trainingEngine.tickScheduler({ allowExternalTraining: false });
   }, 15 * 60 * 1000) : null;
@@ -88,7 +118,9 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
           learning: learningDiagnostic,
           external_network_required: false,
           model_provider: null,
-          learning_scheduler: trainingEngine?.getStatus().scheduler || null
+          learning_scheduler: trainingEngine?.getStatus().scheduler || null,
+          research_cycles: state.research_cycles.length,
+          research_last_cycle_at: state.research_cycles[0]?.generated_at || null
         });
       }
       if (req.method === "GET" && url.pathname === "/api/conversation") {
@@ -115,6 +147,13 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
         state.conversation = state.conversation.slice(-400);
         await persist();
         return send(res, 200, { user: userTurn, assistant: assistantTurn });
+      }
+      if (req.method === "GET" && url.pathname === "/api/research") {
+        return send(res, 200, { cycles: state.research_cycles.slice(0, 20), running: researchBusy, source_boundary: "Crossref bibliographic metadata only; sources are retrieved_unverified until full-text review and independent verification." });
+      }
+      if (req.method === "POST" && url.pathname === "/api/research/tick") {
+        const result = await runResearchTick();
+        return send(res, 200, { result, running: researchBusy });
       }
       if (req.method === "GET" && url.pathname === "/api/objectives") {
         return send(res, 200, { objectives: state.objectives });
@@ -184,6 +223,8 @@ export async function startLocalVishnServer({ dataDir, appDir }) {
   return { port: server.address().port, close: () => {
     if (autonomyKickoff) clearTimeout(autonomyKickoff);
     if (autonomyTimer) clearInterval(autonomyTimer);
+    clearTimeout(researchKickoff);
+    clearInterval(researchTimer);
     return new Promise(resolve => server.close(resolve));
   } };
 }
