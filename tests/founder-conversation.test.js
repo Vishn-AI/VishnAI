@@ -25,7 +25,7 @@ test("founder conversation does not invent completed work", () => {
 
 test("founder conversation explicitly bounds unsupported requests", () => {
   const result = answerFounderMessage("Derive a new theory of quantum gravity", {});
-  assert.match(result.answer, /does not yet provide unrestricted natural-language reasoning/);
+  assert.match(result.answer, /cannot yet reason reliably about that subject/);
   assert.equal(result.evidence.length, 0);
 });
 
