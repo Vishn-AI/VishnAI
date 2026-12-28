@@ -52,7 +52,7 @@ function response(intent, answer, options = {}) {
 }
 
 /**
- * Native, model-free dialogue over Sesha's supplied operational state.
+ * Native, model-free dialogue over VIDH's supplied operational state.
  *
  * This module does not pretend to be a trained general language model. It
  * resolves a deliberately bounded set of operational questions against
@@ -77,7 +77,7 @@ export function respondToUser({ message, context = {} } = {}) {
 
   if (includesAny(q, ["what can you do", "what do you do", "capabilities", "how can you help", "help me"])) {
     return response("capabilities",
-      "I can currently work with the records connected to this Sesha workspace. The implemented workflows are: (1) prepare and verify a client proposal from a supplied request and confirmed business details; (2) reconcile invoice and payment CSV records; (3) identify overdue balances, unmatched payments and data exceptions; and (4) review recorded responsibilities, blockers and verified work. I do not yet have unrestricted access to external business systems or unrestricted general-language knowledge. I will identify missing evidence rather than invent it.",
+      "I can currently work with the records connected to this VIDH workspace. The implemented workflows are: (1) prepare and verify a client proposal from a supplied request and confirmed business details; (2) reconcile invoice and payment CSV records; (3) identify overdue balances, unmatched payments and data exceptions; and (4) review recorded responsibilities, blockers and verified work. I do not yet have unrestricted access to external business systems or unrestricted general-language knowledge. I will identify missing evidence rather than invent it.",
       { limitations: ["No live accounting connector is configured by this runtime.", "External communications and consequential record changes require explicit approval."] }
     );
   }
@@ -199,7 +199,7 @@ export function respondToUser({ message, context = {} } = {}) {
 
   if (includesAny(q, ["who are you", "what are you", "are you an ai", "are you vishn", "are you sesha"])) {
     return response("identity",
-      "I am Vishn AI. Sesha is the business-operations system that applies my intelligence to structured work, maintains operational state, coordinates specialist workflows and verifies outputs. This runtime uses a model-free, deterministic reasoning core; it is not yet a trained general-purpose language model."
+      "I am Vishn AI. VIDH is the business-operations system that applies my intelligence to structured work, maintains operational state, coordinates specialist workflows and verifies outputs. This runtime uses a model-free, deterministic reasoning core; it is not yet a trained general-purpose language model."
     );
   }
 
