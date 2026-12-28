@@ -18,7 +18,8 @@ app.whenReady().then(async () => {
     backgroundColor: "#f8f3e8",
     title: "Vishn",
     webPreferences: {
-      preload: path.join(here, "preload.mjs"),
+      preload: path.join(here, "preload.cjs"),
+      additionalArguments: ["--vishn-port=" + server.port],
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
