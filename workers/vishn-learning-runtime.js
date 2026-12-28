@@ -13,6 +13,7 @@ import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/gene
 import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
 import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
 import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
+import { inspectLearningEventChain } from "../engine/learning/store.js";
 import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
@@ -45,16 +46,32 @@ export class VishnLearningKernel extends DurableObject {
     super(ctx, env);
     this.ctx = ctx;
     this.env = env;
+    this.engine = null;
+    this.learningStoreDiagnostic = null;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const backend = new DurableObjectSqlBackend(ctx.storage.sql);
-      const store = new LearningStore(backend);
+      let store = null;
+      try {
+        store = new LearningStore(backend);
+        this.learningStoreDiagnostic = store.verifyChain();
+      } catch {
+        try {
+          const events = backend.loadEvents();
+          const diagnosis = inspectLearningEventChain(events);
+          this.learningStoreDiagnostic = diagnosis.ok
+            ? { ok: false, reason: "store_initialization_failed", total_events: events.length }
+            : diagnosis;
+        } catch {
+          this.learningStoreDiagnostic = { ok: false, reason: "learning_event_read_failed" };
+        }
+      }
       const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
         new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
       );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
       this.researchScheduler = new PersistentResearchScheduler({ backend: new ResearchJobSqlBackend(ctx.storage.sql), runner: runVishnR001 });
       this.conversation = new FounderConversationSqlBackend(ctx.storage.sql);
-      this.engine = new TrainingEngine({
+      if (store) this.engine = new TrainingEngine({
         store,
         teachers,
         budget: {
@@ -71,7 +88,9 @@ export class VishnLearningKernel extends DurableObject {
   async scheduledTick() {
     await this.ready;
     const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-    const learning = await this.engine.tickScheduler({ allowExternalTraining });
+    const learning = this.engine
+      ? await this.engine.tickScheduler({ allowExternalTraining })
+      : { status: "blocked", reason: "learning_store_integrity_failure", integrity: this.learningStoreDiagnostic };
     const research = await this.researchScheduler.tick();
     if (research.run) this.persistR001Run(research.job, research.run);
     return { learning, research };
@@ -143,7 +162,7 @@ export class VishnLearningKernel extends DurableObject {
           coreResearch = { configured: true, reachable: false };
         }
       }
-      return json({ ok: true, service: "vishn-learning-runtime", core_research: coreResearch }, 200, cors);
+      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", core_research: coreResearch }, 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
       return json({
@@ -177,6 +196,15 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/memory") {
+      if (!this.engine) return json({
+        available: false,
+        reason: "learning_store_integrity_failure",
+        event_count: this.learningStoreDiagnostic?.total_events ?? null,
+        learning_store_integrity: this.learningStoreDiagnostic,
+        memory: null,
+        learning_objectives: null,
+        teachers: []
+      }, 200, cors);
       const state = this.engine.store.state;
       const memory = state.memory || {};
       return json({
@@ -233,6 +261,17 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/status") {
+      if (!this.engine) return json({
+        runtime_state: "degraded",
+        learning_store_available: false,
+        learning_store_integrity: this.learningStoreDiagnostic,
+        learning_store_error: "Persistent learning event chain failed verification. Learning writes and capability updates are disabled until recovery.",
+        sessions_total: null,
+        scheduler: { paused: true, ticks_run: 0 },
+        scheduler_paused: true,
+        teachers: [],
+        external_training_enabled: false
+      }, 200, cors);
       return json({
         ...this.engine.getStatus(),
         learning_store_integrity: this.engine.store.verifyChain(),
@@ -242,6 +281,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/sessions") {
+      if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       const limit = boundedInteger(url.searchParams.get("limit"), 30, 1, 100);
       const offset = boundedInteger(url.searchParams.get("offset"), 0, 0, 100000);
       const result = this.engine.store.listSessions({ limit, offset });
@@ -249,6 +289,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname.startsWith("/sessions/")) {
+      if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       const id = decodeURIComponent(url.pathname.slice("/sessions/".length));
       const session = this.engine.store.getSession(id);
       if (!session) return json({ error: "Session not found." }, 404, cors);
@@ -256,6 +297,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/capabilities") {
+      if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       return json({
         active_policy: this.engine.store.getPolicy(),
         assessments: this.engine.store.state.capability_matrix.slice(-100),
@@ -275,6 +317,13 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
+      if (!this.engine && ["/teach", "/assessment", "/pause", "/resume", "/lesson"].includes(url.pathname)) {
+        return json({
+          error: "Learning writes are disabled while the persistent event chain is in read-only recovery mode.",
+          integrity: this.learningStoreDiagnostic
+        }, 503, cors);
+      }
+
       if (url.pathname === "/conversation") {
         try {
           let coreResearch = null;
@@ -285,8 +334,8 @@ export class VishnLearningKernel extends DurableObject {
           const result = answerFounderMessage(body.message, {
             research: this.research.snapshot(),
             jobs: this.researchScheduler.list(),
-            learningStatus: this.engine.getStatus(),
-            capabilities: { assessments: this.engine.store.state.capability_matrix.slice(-100) },
+            learningStatus: this.engine?.getStatus() || { scheduler: { paused: true, ticks_run: 0 }, teachers: [] },
+            capabilities: { assessments: this.engine ? this.engine.store.state.capability_matrix.slice(-100) : [] },
             coreResearch,
             previousTurns: this.conversation.list(20)
           });
