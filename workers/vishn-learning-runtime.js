@@ -149,7 +149,7 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "GET" && url.pathname === "/research/jobs") {
       return json({ jobs: this.researchScheduler.list() }, 200, cors);
     }
-    const jobRuns = url.pathname.match(/^\\/research\\/jobs\\/([^/]+)\\/runs$/);
+    const jobRuns = url.pathname.match(/^\/research\/jobs\/([^/]+)\/runs$/);
     if (request.method === "GET" && jobRuns) {
       try { return json({ runs: this.researchScheduler.runs(decodeURIComponent(jobRuns[1])) }, 200, cors); }
       catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
