@@ -1,0 +1,26 @@
+{
+  "name": "vishn-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private, device-local Vishn founder workspace",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "ai.vishn.desktop",
+    "productName": "Vishn",
+    "directories": { "output": "release" },
+    "files": ["main.mjs", "server.mjs", "preload.mjs", "index.html", "../engine/**", "../research/**", "../core/**"],
+    "asar": true,
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
+  }
+}
