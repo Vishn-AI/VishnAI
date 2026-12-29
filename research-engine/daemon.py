@@ -140,9 +140,17 @@ def run_cycle(offline=False):
         (ARTIFACTS/(safe_name+".py")).write_text(winner["source"],encoding="utf-8")
     fast_evolve([{"candidate_name":x["name"],"metrics":x["metrics"]} for x in winners])
     memory.save()
-    report={"timestamp":timestamp,"literature_ingested":len(literature),"directives_prioritized":len(pending),
-      "candidates_generated":len(candidates),"control_baseline":baseline,
-      "winners":[x["name"] for x in winners],"frontier":frontier}
+    configured_endpoint = bool(os.getenv("LLM_MODEL","").strip()) and (
+        bool(os.getenv("LLM_API_KEY","").strip())
+        or "localhost:11434" in os.getenv("LLM_BASE_URL","")
+        or "127.0.0.1:11434" in os.getenv("LLM_BASE_URL","")
+    )
+    synthesis_mode = "configured_model_endpoint" if configured_endpoint and not offline else "deterministic_fallback"
+    report={"timestamp":timestamp,"cycle_status":"completed","synthesis_mode":synthesis_mode,
+      "literature_ingested":len(literature),"directives_prioritized":len(pending),
+      "candidates_generated":len(candidates),"verified_improvement_count":len(winners),
+      "control_baseline":baseline,"winners":[x["name"] for x in winners],"frontier":frontier,
+      "capability_boundary":"Research artifacts and bounded benchmark state may evolve; production source code and model weights are not modified by this cycle."}
     (ARTIFACTS/"latest-report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     update_frontier(report,failures,[d.get("goal","") for d in pending])
     # A directive is marked processed only after a complete cycle has evaluated it.
