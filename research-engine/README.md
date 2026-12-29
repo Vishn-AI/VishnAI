@@ -1,5 +1,13 @@
 # Vishn Research Engine
 
+## Unattended operating cycle
+
+The repository workflow schedules a bounded research-and-verification cycle every 15 minutes. Each run first executes the Python and operations test suites, then retrieves literature, proposes candidates, evaluates them against the registered benchmark, updates the research memory/frontier, and commits generated research artefacts when they change. GitHub Actions may delay scheduled jobs during platform load; this is not a hard real-time scheduler.
+
+The cycle is deliberately evidence-gated. It may update research records and verified benchmark artefacts, but it does **not** rewrite production source code, deploy new software, change its own permissions, or silently promote a candidate. A benchmark improvement is a candidate result, not proof of a general intelligence improvement. Source-code changes still require review and CI.
+
+The latest report records whether candidate synthesis used a configured model endpoint or the deterministic fallback, plus the number of verified improvements. Without `LLM_MODEL` and a usable `LLM_API_KEY` (or a local Ollama endpoint), the cycle uses the deterministic fallback; it can continue operating, but should not be described as open-ended self-improvement. The workflow needs GitHub Actions enabled and repository `contents: write` permission to persist generated artefacts.
+
 ## Local co-research
 
 From the repository root:
