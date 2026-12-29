@@ -1,8 +1,10 @@
-# Vishn AI — Core Intelligence
+# VishnAI — Independent Artificial Intelligence
 
-Vishn is a research and engineering company focused on artificial intelligence systems. This repository contains its current executable research and engineering core: structured reasoning, specialist coordination, memory, authority controls, verification, evaluation, bounded learning and autonomous research orchestration. Sesha, maintained separately, is Vishn's current business-operations product.
+This repository contains **VishnAI**, an independent AI research and engineering system. Its purpose is to develop and evaluate its own reasoning, memory, learning, verification and orchestration capabilities as a standalone intelligence system. It is not the private superintelligence research environment.
 
-It is not the public website, a customer interface, a marketing repository or a prompt collection.
+**VishnSI** is a separate, private repository for the long-horizon superintelligence research programme, persistent research agenda, autonomous work coordination and governed capability evolution. VishnAI may contribute independently developed components to VishnSI only through an explicit, reviewed interface; private VishnSI state, credentials and founder workspace do not belong here.
+
+This repository is not the public website, a customer interface, a marketing repository or a prompt collection.
 
 ## System responsibilities
 
@@ -89,8 +91,9 @@ The model-backed conversational, sales and planning endpoints are disabled. A na
 
 ## Repository separation
 
-- [Core intelligence](https://github.com/Vishn-AI/VishnAI): this repository.
-- [Research](https://github.com/Vishn-AI/research): hypotheses, methods, experiments and results.
+- [VishnAI](https://github.com/Vishn-AI/VishnAI): independent AI system and its standalone research/engineering core.
+- [VishnSI](https://github.com/Vishn-AI/VishnSI): private superintelligence research foundation. Do not place private state, credentials or founder workspace data in this public repository.
+- [Research](https://github.com/Vishn-AI/research): approved public hypotheses, methods, experiments and results.
 - [Website](https://github.com/Vishn-AI/website): public identity and product website.
 
 
