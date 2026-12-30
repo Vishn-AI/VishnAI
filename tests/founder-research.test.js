@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GenesisWorkspace, GenesisMemoryBackend } from "../engine/genesis-workspace.js";
 import { MemoryResearchJobBackend, PersistentResearchScheduler } from "../engine/research-scheduler.js";
-import { createFounderResearchJob, parseFounderResearchCommand, R001_EXPERIMENT_ID } from "../engine/founder-research.js";
+import { createFounderResearchJob, ensureGenesisRecordsForJob, parseFounderResearchCommand, R001_EXPERIMENT_ID } from "../engine/founder-research.js";
 
 function setup() {
   const research = new GenesisWorkspace(new GenesisMemoryBackend());
@@ -36,4 +36,15 @@ test("founder research registration creates a persistent objective, hypothesis, 
 test("founder research registration rejects unsupported experiment identifiers", () => {
   const { research, scheduler } = setup();
   assert.throws(() => scheduler.create({ question: "unregistered", scope: "unsupported", config: { experiment_id: "ARBITRARY-CODE" }, budget_runs: 1 }), /Only the registered VISHN-R001/);
+});
+
+test("partial Genesis registration is repaired from the persistent authorised job", () => {
+  const { research, scheduler } = setup();
+  const created = createFounderResearchJob({ research, scheduler });
+  const refs = created.job.config.genesis;
+  delete research.state.experiments[refs.experiment_id];
+  const repaired = ensureGenesisRecordsForJob({ research, job: created.job });
+  assert.equal(repaired.repaired, true);
+  assert.ok(research.state.experiments[refs.experiment_id]);
+  assert.equal(research.verifyChain().ok, true);
 });
