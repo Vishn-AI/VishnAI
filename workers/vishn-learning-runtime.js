@@ -170,7 +170,7 @@ export class VishnLearningKernel extends DurableObject {
       const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
       const learning = this.engine
         ? await this.engine.tickScheduler({ allowExternalTraining })
-        : { status: "blocked", reason: "learning_store_integrity_failure", integrity: this.learningStoreDiagnostic };
+        : { status: this.learningStoreDiagnostic ? "blocked" : "deferred", reason: this.learningStoreDiagnostic ? "learning_store_integrity_failure" : "learning_engine_not_initialized", integrity: this.learningStoreDiagnostic };
       const recoveredArtifacts = [];
       for (const job of this.researchScheduler.list()) {
         if (!job.config?.genesis) continue;
@@ -311,6 +311,7 @@ export class VishnLearningKernel extends DurableObject {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
+      await this.ensureLearningEngine();
       let coreResearch = { configured: Boolean(this.env.RESEARCH_RUNTIME), reachable: false };
       if (this.env.RESEARCH_RUNTIME) {
         try {
@@ -367,7 +368,7 @@ export class VishnLearningKernel extends DurableObject {
         } : null,
         next_job_status: jobs.find(job => job.status === "approved")?.status || jobs.find(job => job.status === "awaiting_approval")?.status || "none"
       };
-      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", core_research: coreResearch, research_proof: researchProof }, 200, cors);
+      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : this.learningStoreDiagnostic ? "degraded" : "not_initialized", core_research: coreResearch, research_proof: researchProof }, 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
       return json({
@@ -401,6 +402,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/memory") {
+      await this.ensureLearningEngine();
       if (!this.engine) return json({
         available: false,
         reason: "learning_store_integrity_failure",
@@ -466,6 +468,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/status") {
+      await this.ensureLearningEngine();
       if (!this.engine) return json({
         runtime_state: "degraded",
         learning_store_available: false,
@@ -497,6 +500,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/sessions") {
+      await this.ensureLearningEngine();
       if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       const limit = boundedInteger(url.searchParams.get("limit"), 30, 1, 100);
       const offset = boundedInteger(url.searchParams.get("offset"), 0, 0, 100000);
@@ -505,6 +509,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname.startsWith("/sessions/")) {
+      await this.ensureLearningEngine();
       if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       const id = decodeURIComponent(url.pathname.slice("/sessions/".length));
       const session = this.engine.store.getSession(id);
@@ -513,6 +518,7 @@ export class VishnLearningKernel extends DurableObject {
     }
 
     if (request.method === "GET" && url.pathname === "/capabilities") {
+      await this.ensureLearningEngine();
       if (!this.engine) return json({ error: "Learning store is in read-only integrity recovery mode.", integrity: this.learningStoreDiagnostic }, 503, cors);
       return json({
         active_policy: this.engine.store.getPolicy(),
@@ -533,6 +539,7 @@ export class VishnLearningKernel extends DurableObject {
         return json({ error: "Request body must be valid JSON." }, 400, cors);
       }
 
+      if (["/teach", "/assessment", "/pause", "/resume", "/lesson"].includes(url.pathname)) await this.ensureLearningEngine();
       if (!this.engine && ["/teach", "/assessment", "/pause", "/resume", "/lesson"].includes(url.pathname)) {
         return json({
           error: "Learning writes are disabled while the persistent event chain is in read-only recovery mode.",
