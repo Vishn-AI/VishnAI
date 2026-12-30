@@ -2,7 +2,9 @@
 
 ## Unattended operating cycle
 
-The repository workflow schedules a bounded research-and-verification cycle every 15 minutes. Each run first executes the Python and operations test suites, then retrieves literature, proposes candidates, evaluates them against the registered benchmark, updates the research memory/frontier, and commits generated research artefacts when they change. GitHub Actions may delay scheduled jobs during platform load; this is not a hard real-time scheduler.
+The GitHub repository workflow schedules a bounded research-and-verification cycle every 15 minutes. Each run first executes the Python and operations test suites, then retrieves literature, proposes candidates, evaluates them against the registered benchmark, updates the research memory/frontier, and commits generated research artefacts when they change. GitHub Actions may delay scheduled jobs during platform load; this is not a hard real-time scheduler. Pushes made by the research bot run verification only; they do not start another evolution cycle, which prevents a self-triggering commit loop.
+
+The separate deployed Cloudflare learning Worker has a five-minute Cron Trigger and a Durable Object for persistent learning and approved research-job state. The core research Worker runs its registered synthetic experiment cycle hourly. The learning Worker currently runs a native curriculum over a small, registered synthetic program DSL; external teacher autorun is disabled by default. The core Worker runs registered synthetic experiments and retrieves bibliographic metadata, not full papers. Neither schedule implies continuous foundation-model training, unbounded compute scaling, or general intelligence.
 
 The cycle is deliberately evidence-gated. It may update research records and verified benchmark artefacts, but it does **not** rewrite production source code, deploy new software, change its own permissions, or silently promote a candidate. A benchmark improvement is a candidate result, not proof of a general intelligence improvement. Source-code changes still require review and CI.
 
