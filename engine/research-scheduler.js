@@ -119,7 +119,10 @@ export class PersistentResearchScheduler {
     let stage="authorization";
     let executionProfile=null;
     try{
-      if(!job.config?.authorization?.principal || !job.config?.authorization?.scope) throw new Error("Missing persisted founder authorization.");
+      if(!job.config?.authorization?.principal || !job.config?.authorization?.scope) {
+        const updated=this.backend.update(job.id,{status:"failed",updated_at:this.clock(),last_error:"Missing persisted founder authorization.",next_action:"Create a new approval record before execution."});
+        return {status:"blocked",job:updated,reason:"missing_founder_authorization"};
+      }
       executionProfile={mode:"registered_pure_worker_experiment",experiment_id:job.config.experiment_id||"VISHN-R001",arbitrary_code:false,filesystem_access:false,network_access:false,external_side_effects:false,max_scenarios:Math.min(5000,(job.config.seeds?.length||1)*(job.config.scenariosPerSeed||1)),authorization:job.config.authorization};
       this.backend.update(job.id,{updated_at:this.clock(),next_action:"Executing registered benchmark; no result is accepted until independent evaluation completes."});
       stage="registered_benchmark";
