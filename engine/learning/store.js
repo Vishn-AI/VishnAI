@@ -17,7 +17,8 @@ const GENESIS_HASH = "0".repeat(64);
 function canonical(value) {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   if (value && typeof value === "object") {
-    return "{" + Object.keys(value).sort().map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
+    return "{" + Object.keys(value).filter(k => value[k] !== undefined).sort()
+      .map(k => JSON.stringify(k) + ":" + canonical(value[k])).join(",") + "}";
   }
   return JSON.stringify(value);
 }
@@ -270,13 +271,17 @@ export class LearningStore {
   }
 
   append(type, data, actor = "system") {
+    // Durable Object SQLite stores event data as JSON. Normalise before hashing
+    // so undefined object fields cannot be hashed and then silently dropped by
+    // JSON.stringify, which would make the persisted event unverifiable.
+    const persistedData = JSON.parse(JSON.stringify(data));
     const body = {
       seq: this.state.event_count + 1,
-      id: `evt_${this.state.event_count + 1}_${createHash("sha256").update(canonical(data)).digest("hex").slice(0, 10)}`,
+      id: `evt_${this.state.event_count + 1}_${createHash("sha256").update(canonical(persistedData)).digest("hex").slice(0, 10)}`,
       type,
       at: this.nowIso(),
       actor: String(actor || "system"),
-      data: clone(data),
+      data: persistedData,
       prev_hash: this.state.last_hash
     };
     const event = { ...body, hash: hashEventBody(body) };

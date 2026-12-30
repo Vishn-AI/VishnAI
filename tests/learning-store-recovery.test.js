@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { LearningStore, MemoryBackend, inspectLearningEventChain } from "../engine/learning/store.js";
 
+class JsonRoundTripBackend extends MemoryBackend {
+  appendEvent(event) {
+    this.rows.push(JSON.parse(JSON.stringify(event)));
+  }
+}
+
 test("learning chain inspection returns a bounded integrity summary for a valid journal", () => {
   const backend = new MemoryBackend();
   const store = new LearningStore(backend);
@@ -43,4 +49,21 @@ test("learning chain inspection distinguishes a broken previous-hash link", () =
   assert.equal(result.ok, false);
   assert.equal(result.mismatch, "previous_hash");
   assert.equal(result.broken_at_seq, 1);
+});
+
+test("events remain verifiable after JSON persistence drops undefined object fields", () => {
+  const backend = new JsonRoundTripBackend();
+  const store = new LearningStore(backend);
+  store.append("MEMORY_RECORDED", {
+    kind: "semantic",
+    entry: { known: "value", optional: undefined, nested: { keep: 1, omit: undefined } }
+  });
+
+  const persisted = backend.loadEvents()[0];
+  assert.deepEqual(persisted.data, {
+    kind: "semantic",
+    entry: { known: "value", nested: { keep: 1 } }
+  });
+  assert.equal(inspectLearningEventChain(backend.loadEvents()).ok, true);
+  assert.equal(new LearningStore(backend).state.event_count, 1);
 });
