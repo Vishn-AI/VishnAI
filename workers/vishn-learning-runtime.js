@@ -13,7 +13,7 @@ import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/gene
 import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
 import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
 import { independentlyEvaluateR001 } from "../research/r001-temporal-verification/independent-evaluator.js";
-import { createFounderResearchJob, ensureGenesisRecordsForJob, parseFounderResearchCommand } from "../engine/founder-research.js";
+import { createFounderResearchJob, downshiftStaleFounderR001ToPilot, ensureGenesisRecordsForJob, parseFounderResearchCommand } from "../engine/founder-research.js";
 import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
 import { inspectLearningEventChain } from "../engine/learning/store.js";
 import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
@@ -137,6 +137,12 @@ export class VishnLearningKernel extends DurableObject {
     // permanently suppress future ticks, so do not use one here.
     try {
       await this.ready;
+      const pilotMigration = downshiftStaleFounderR001ToPilot({
+        research: this.research,
+        scheduler: this.researchScheduler,
+        now: new Date().toISOString(),
+        leaseTimeoutMs: this.researchScheduler.leaseTimeoutMs
+      });
       const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
       const learning = this.engine
         ? await this.engine.tickScheduler({ allowExternalTraining })
@@ -156,7 +162,7 @@ export class VishnLearningKernel extends DurableObject {
       }
       const research = await this.researchScheduler.tick();
       if (research.run) this.persistR001Run(research.job, research.run);
-      return { learning, research, recovered_artifacts: recoveredArtifacts };
+      return { learning, research, recovered_artifacts: recoveredArtifacts, pilot_migration: pilotMigration };
     } finally {
       try {
         await scheduleNextAutonomousTick(this.ctx.storage);
@@ -548,7 +554,7 @@ export class VishnLearningKernel extends DurableObject {
       if (url.pathname === "/research/jobs") {
         try {
           if (body.experiment_id !== "VISHN-R001") throw new Error("Only VISHN-R001 is currently registered for remote execution.");
-          const created = createFounderResearchJob({ research: this.research, scheduler: this.researchScheduler, founderNote: [body.question, body.scope].filter(value => typeof value === "string" && value.trim()).join(" | ").slice(0, 1200) || "Founder-created R001 objective", seeds: body.config?.seeds || [11,29,47,83,101], scenariosPerSeed: Number(body.config?.scenariosPerSeed ?? 500), maxTime: Number(body.config?.maxTime ?? 8) });
+          const created = createFounderResearchJob({ research: this.research, scheduler: this.researchScheduler, founderNote: [body.question, body.scope].filter(value => typeof value === "string" && value.trim()).join(" | ").slice(0, 1200) || "Founder-created R001 objective", seeds: body.config?.seeds || [11], scenariosPerSeed: Number(body.config?.scenariosPerSeed ?? 20), maxTime: Number(body.config?.maxTime ?? 8) });
           return json(created, 201, cors);
         } catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
       }
