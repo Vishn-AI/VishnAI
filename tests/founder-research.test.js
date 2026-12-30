@@ -65,8 +65,8 @@ test("stale bootstrap is re-registered as a bounded pilot without overwriting th
   const job = scheduler.backend.get(created.job.id);
   assert.equal(job.status, "approved");
   assert.deepEqual(job.config.seeds, [11]);
-  assert.equal(job.config.scenariosPerSeed, 20);
-  assert.equal(job.config.genesis.experiment_id, "exp_vishn_foundation_r001_pilot");
+  assert.equal(job.config.scenariosPerSeed, 5);
+  assert.equal(job.config.genesis.experiment_id, "exp_vishn_foundation_r001_smoke5");
   assert.ok(research.state.experiments["exp_vishn_foundation_r001"]);
   assert.ok(research.state.experiments["exp_vishn_foundation_r001_pilot"]);
 });
