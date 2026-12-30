@@ -46,7 +46,7 @@ Create a job with JSON such as:
 }
 ```
 
-Creation does not grant execution authority. The founder must call the approval endpoint. The scheduled trigger is configured for every 15 minutes and executes at most one approved research job per tick.
+Creation does not grant execution authority. The founder must call the approval endpoint. The learning Worker has a Cloudflare Cron Trigger every five minutes and executes at most one approved research job per tick. A separate core research Worker runs its registered synthetic experiment cycle hourly. These are two distinct schedules and workloads.
 
 ## Known limits
 
