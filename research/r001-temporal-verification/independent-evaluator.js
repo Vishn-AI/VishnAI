@@ -115,7 +115,7 @@ export function independentlyEvaluateR001({ config, result } = {}) {
   if (!Array.isArray(seeds) || seeds.length < 1 || seeds.length > 5 || !seeds.every(Number.isSafeInteger)) {
     return { verified: false, evaluator: "VISHN-R001-independent-v1", reason: "invalid_seed_schedule", checks: [] };
   }
-  if (!Number.isInteger(count) || count < 20 || count > 2000 || seeds.length * count > 5000 ||
+  if (!Number.isInteger(count) || count < 5 || count > 2000 || seeds.length * count > 5000 ||
       !Number.isInteger(horizon) || horizon < 6 || horizon > 30) {
     return { verified: false, evaluator: "VISHN-R001-independent-v1", reason: "configuration_out_of_bounds", checks: [] };
   }

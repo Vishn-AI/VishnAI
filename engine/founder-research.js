@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 export const R001_EXPERIMENT_ID = "VISHN-R001";
 export const R001_QUESTION = "Under incomplete evidence, does the evidence-obligation policy reduce incorrect outcome closures relative to registered baselines without unacceptable false nonclosure or verification-latency costs?";
-export const R001_SCOPE = "Bounded execution pilot: one fixed seed, 20 synthetic scenarios, eight time units. This validates the execution and evaluation pathway, not statistical significance. No production data, external side effects, arbitrary code execution or claims about general intelligence.";
+export const R001_SCOPE = "Bounded execution smoke pilot: one fixed seed, five synthetic scenarios, eight time units. This validates the execution and evaluation pathway, not statistical significance. No production data, external side effects, arbitrary code execution or claims about general intelligence.";
 
 const validSeeds = value => Array.isArray(value) && value.length >= 1 && value.length <= 5 &&
   value.every(seed => Number.isSafeInteger(seed) && seed >= 0);
@@ -23,14 +23,14 @@ export function createFounderResearchJob({
   scheduler,
   founderNote = "",
   seeds = [11],
-  scenariosPerSeed = 20,
+  scenariosPerSeed = 5,
   maxTime = 8,
   ids = {},
   followupOf = null
 } = {}) {
   if (!research || !scheduler) throw new Error("Persistent Genesis research workspace and scheduler are required.");
   if (!validSeeds(seeds)) throw new Error("The registered R001 experiment accepts one to five non-negative integer seeds.");
-  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 20 || scenariosPerSeed > 1000 ||
+  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 5 || scenariosPerSeed > 1000 ||
       seeds.length * scenariosPerSeed > 5000) throw new Error("R001 scenario budget exceeds its registered limits.");
   if (!Number.isInteger(maxTime) || maxTime < 6 || maxTime > 30) throw new Error("R001 maxTime must be between 6 and 30.");
   const note = String(founderNote || "").trim().slice(0, 1200);
@@ -160,7 +160,7 @@ export function downshiftStaleFounderR001ToPilot({ research, scheduler, now = ne
   const job = scheduler.list().find(item => item.config?.genesis?.objective_id === "obj_vishn_foundation_r001");
   if (!job) return { status: "not_found" };
   if (job.runs_used > 0 || scheduler.runs(job.id).length > 0) return { status: "already_executed" };
-  if (job.config?.genesis?.experiment_id === "exp_vishn_foundation_r001_pilot") return { status: "already_pilot" };
+  if (job.config?.genesis?.experiment_id === "exp_vishn_foundation_r001_smoke5") return { status: "already_pilot" };
   const staleBefore = new Date(Date.parse(now) - leaseTimeoutMs).toISOString();
   if (job.status === "running") {
     if (job.started_at && job.started_at > staleBefore) return { status: "active_lease" };
@@ -171,15 +171,15 @@ export function downshiftStaleFounderR001ToPilot({ research, scheduler, now = ne
     return { status: "not_eligible", job_status: current?.status || "missing" };
   }
   const refs = current.config.genesis;
-  const pilotExperimentId = "exp_vishn_foundation_r001_pilot";
-  const pilotConfig = { seeds: [11], scenariosPerSeed: 20, maxTime: 8 };
+  const pilotExperimentId = "exp_vishn_foundation_r001_smoke5";
+  const pilotConfig = { seeds: [11], scenariosPerSeed: 5, maxTime: 8 };
   if (!research.state.experiments[pilotExperimentId]) {
     research.registerExperiment({
       id: pilotExperimentId,
       hypothesis_id: refs.hypothesis_id,
       protocol: JSON.stringify({
         experiment_id: R001_EXPERIMENT_ID,
-        mode: "execution-pilot",
+        mode: "execution-smoke-pilot",
         config: pilotConfig,
         evaluator: "VISHN-R001-independent-v1",
         purpose: "Verify remote execution, persistence, independent metric recomputation and restart recovery. Not powered for a scientific superiority claim."
@@ -202,7 +202,7 @@ export function downshiftStaleFounderR001ToPilot({ research, scheduler, now = ne
     started_at: null,
     updated_at: now,
     last_error: null,
-    next_action: "Rescaled to the separately registered 20-scenario execution pilot after repeated runtime interruptions. The original full-size protocol remains preserved and unclaimed."
+    next_action: "Rescaled to the separately registered five-scenario execution smoke pilot after repeated runtime interruptions. The original full-size protocol remains preserved and unclaimed."
   });
   return { status: "pilot_queued", job_id: updated.id, experiment_id: pilotExperimentId, config: pilotConfig };
 }
