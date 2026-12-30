@@ -249,7 +249,12 @@ export class VishnLearningKernel extends DurableObject {
         hypothesis_id: "hyp_replication_" + run.id,
         experiment_id: "exp_replication_" + run.id
       };
-      if (!this.research.state.objectives[followupIds.objective_id]) {
+      const existingFollowup = this.researchScheduler.list().find(item => item.config?.genesis?.objective_id === followupIds.objective_id);
+      if (existingFollowup) {
+        if (existingFollowup.status === "awaiting_approval" || existingFollowup.status === "paused") {
+          this.researchScheduler.approve(existingFollowup.id, "founder_authorised_replication_chain", "bounded_r001_replication_chain");
+        }
+      } else if (!this.research.state.objectives[followupIds.objective_id]) {
         const followup = createFounderResearchJob({
           research: this.research,
           scheduler: this.researchScheduler,
