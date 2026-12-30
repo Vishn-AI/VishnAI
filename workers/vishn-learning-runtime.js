@@ -297,6 +297,11 @@ export class VishnLearningKernel extends DurableObject {
       const runs = jobs.flatMap(job => this.researchScheduler.runs(job.id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
       const verifiedResults = Object.values(this.research.state.results).filter(item => item.verified === true && item.status === "completed");
       const latestRun = runs[0] || null;
+      const jobStatusCounts = jobs.reduce((counts, job) => {
+        counts[job.status] = (counts[job.status] || 0) + 1;
+        return counts;
+      }, {});
+      const latestJob = jobs[0] || null;
       const researchProof = {
         genesis_chain_valid: this.research.verifyChain().ok,
         objectives: Object.keys(this.research.state.objectives).length,
@@ -314,6 +319,24 @@ export class VishnLearningKernel extends DurableObject {
           evaluator: latestRun.verification?.evaluator || "not_run",
           created_at: latestRun.created_at,
           result_sha256: latestRun.result_sha256
+        } : null,
+        job_status_counts: jobStatusCounts,
+        latest_job: latestJob ? {
+          id: latestJob.id,
+          status: latestJob.status,
+          runs_used: latestJob.runs_used,
+          budget_runs: latestJob.budget_runs,
+          attempts: latestJob.attempts,
+          authorization_present: Boolean(latestJob.config?.authorization?.principal && latestJob.config?.authorization?.scope),
+          last_error: latestJob.last_error ? String(latestJob.last_error).slice(0, 240) : null,
+          next_action: String(latestJob.next_action || "").slice(0, 240)
+        } : null,
+        learning_store_diagnostic: this.learningStoreDiagnostic ? {
+          ok: this.learningStoreDiagnostic.ok === true,
+          reason: this.learningStoreDiagnostic.reason || null,
+          broken_at_seq: this.learningStoreDiagnostic.broken_at_seq || null,
+          verified_events: this.learningStoreDiagnostic.verified_events ?? null,
+          initialization_error: this.learningStoreDiagnostic.initialization_error ? String(this.learningStoreDiagnostic.initialization_error).slice(0, 240) : null
         } : null,
         next_job_status: jobs.find(job => job.status === "approved")?.status || jobs.find(job => job.status === "awaiting_approval")?.status || "none"
       };
