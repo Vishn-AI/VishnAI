@@ -12,6 +12,7 @@ import { runAutonomousResearchCycle } from "../engine/autonomous-research.js";
 import { createCrossrefSearch, persistAutonomousResearchRecord, readAutonomousResearchSources, getAutonomousResearchSummary } from "../engine/literature-retrieval.js";
 import { isHourlyBoundary } from "../engine/schedule-policy.js";
 import { runCompositionalGeneralizationExperiment } from "../engine/compositional-generalization.js";
+import { hypothesisRecordForResult } from "../engine/research-hypothesis-record.js";
 
 /**
  * Vishn persistent research substrate.
@@ -137,11 +138,17 @@ export class VishnKernel extends DurableObject {
       runVerifiedCausalCorrectionExperiment({ episodes: 300, seed: seeds.correction })
     ];
     const verified = results.filter(result => result.verified), sql = this.ctx.storage.sql;
+    let hypothesisRecordsSkipped = 0;
     for (const result of results) {
       sql.exec("INSERT INTO research_results (id, cycle_id, experiment, version, verified, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         crypto.randomUUID(), cycleId, result.experiment, result.version, result.verified ? 1 : 0, JSON.stringify(result), startedAt);
-      if (result.verified) sql.exec("INSERT INTO research_hypotheses (id, statement, status, evidence_json, created_at) VALUES (?, ?, ?, ?, ?)",
-        crypto.randomUUID(), result.hypothesis, "supported_in_test_environment", JSON.stringify(result.evidence), startedAt);
+      const hypothesis = hypothesisRecordForResult(result);
+      if (hypothesis) {
+        sql.exec("INSERT INTO research_hypotheses (id, statement, status, evidence_json, created_at) VALUES (?, ?, ?, ?, ?)",
+          crypto.randomUUID(), hypothesis.statement, hypothesis.status, JSON.stringify(hypothesis.evidence), startedAt);
+      } else if (result.verified) {
+        hypothesisRecordsSkipped++;
+      }
     }
     const literatureResearch = await this.runLiteratureCycle(cycleNumber, startedAt);
     const gapReport = await this.researchGapReport();
@@ -149,7 +156,7 @@ export class VishnKernel extends DurableObject {
     const summary = {
       trigger, cycle_number: cycleNumber, experiment_version: EXPERIMENT_VERSION,
       seed_schedule: { ...seeds, composition: compositionSeed }, experiments: results, literature_research: literatureResearch,
-      verified_count: verified.length, research_gaps: gapReport,
+      verified_count: verified.length, hypothesis_records_skipped: hypothesisRecordsSkipped, research_gaps: gapReport,
       production_code_changed: false, constitution_changed: false, next_cycle_ms: CYCLE_MS,
       interpretation: "Repeated seeded synthetic experiments provide robustness observations only. They are not literature research, independent replication, customer evidence, or proof of general intelligence."
     };
