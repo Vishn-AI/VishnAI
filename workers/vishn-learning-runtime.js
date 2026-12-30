@@ -200,6 +200,10 @@ export class VishnLearningKernel extends DurableObject {
     let recoveredArtifacts = [];
     try {
       await this.ready;
+      // Initialise the native learner inside the durable alarm path. Without
+      // this, scheduled ticks record research but never start native learning
+      // unless a separate operator endpoint happened to initialise the engine.
+      await this.ensureLearningEngine();
       pilotMigration = downshiftStaleFounderR001ToPilot({
         research: this.research,
         scheduler: this.researchScheduler,
