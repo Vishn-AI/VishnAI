@@ -82,3 +82,22 @@ test("scheduler enforces a rolling daily execution budget", async () => {
  assert.equal(limited.runs_in_last_24h,1);
  assert.equal(backend.get(second.id).status,"approved");
 });
+
+test("active execution is not recovered until its durable lease expires", async () => {
+ let now=1700000000000;
+ const backend=new MemoryResearchJobBackend();
+ const scheduler=new PersistentResearchScheduler({
+   backend,runner,evaluator:async()=>({verified:true}),
+   clock:()=>new Date(now).toISOString(),leaseTimeoutMs:120000
+ });
+ const job=scheduler.create({question:"Protect active R001 execution",scope:"Concurrent scheduler calls must not reclaim a live lease."});
+ scheduler.approve(job.id);
+ backend.update(job.id,{status:"running",started_at:new Date(now).toISOString(),attempts:1});
+ const early=await scheduler.tick();
+ assert.equal(early.status,"idle");
+ assert.equal(backend.get(job.id).status,"running");
+ now+=180000;
+ const recovered=await scheduler.tick();
+ assert.equal(recovered.status,"completed");
+ assert.equal(recovered.job.attempts,2);
+});
