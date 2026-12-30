@@ -83,6 +83,27 @@ test("scheduler enforces a rolling daily execution budget", async () => {
  assert.equal(backend.get(second.id).status,"approved");
 });
 
+
+test("repeated interrupted executions stop at the configured retry limit", async () => {
+ const backend=new MemoryResearchJobBackend();
+ let now=1700000000000;
+ const scheduler=new PersistentResearchScheduler({
+   backend,runner,evaluator:async()=>({verified:true}),
+   clock:()=>new Date(now).toISOString(),leaseTimeoutMs:120000,maxInterruptedAttempts:3
+ });
+ const job=scheduler.create({question:"Stop an endlessly interrupted job",scope:"Retry-limit regression test."});
+ scheduler.approve(job.id);
+ backend.update(job.id,{status:"running",started_at:new Date(now-180000).toISOString(),attempts:3});
+ const result=await scheduler.tick();
+ const stopped=backend.get(job.id);
+ assert.equal(result.status,"idle");
+ assert.equal(stopped.status,"failed");
+ assert.equal(stopped.attempts,3);
+ assert.match(stopped.last_error,/automatic retry limit/);
+ assert.match(stopped.next_action,/fresh founder approval/);
+ assert.equal(backend.listRuns(job.id).length,0);
+});
+
 test("active execution is not recovered until its durable lease expires", async () => {
  let now=1700000000000;
  const backend=new MemoryResearchJobBackend();
