@@ -18,6 +18,7 @@ import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/f
 import { inspectLearningEventChain } from "../engine/learning/store.js";
 import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
 import { scheduleNextAutonomousTick, AUTONOMOUS_TICK_INTERVAL_MS } from "../engine/learning/autonomous-clock.js";
+import { resolveIntelligencePolicy } from "../engine/independence-policy.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -98,9 +99,13 @@ export class VishnLearningKernel extends DurableObject {
           }
         }
         if (store) {
-          const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
-            new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env: this.env })
-          );
+          const intelligencePolicy = resolveIntelligencePolicy(this.env);
+          const claudeProfile = intelligencePolicy.learning.claude_teacher_enabled
+            ? DEFAULT_TEACHER_PROFILES.find(profile => profile.kind === "anthropic_messages")
+            : null;
+          const teachers = claudeProfile
+            ? [new TeacherProvider(claudeProfile, { fetchImpl: globalThis.fetch, env: this.env })]
+            : [];
           this.engine = new TrainingEngine({
             store,
             teachers,
@@ -201,7 +206,7 @@ export class VishnLearningKernel extends DurableObject {
         now: new Date().toISOString(),
         leaseTimeoutMs: this.researchScheduler.leaseTimeoutMs
       });
-      const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
+      const allowExternalTraining = resolveIntelligencePolicy(this.env).learning.claude_teacher_autorun;
       learning = this.engine
         ? await this.engine.tickScheduler({ allowExternalTraining })
         : { status: this.learningStoreDiagnostic ? "blocked" : "deferred", reason: this.learningStoreDiagnostic ? "learning_store_integrity_failure" : "learning_engine_not_initialized", integrity: this.learningStoreDiagnostic };
