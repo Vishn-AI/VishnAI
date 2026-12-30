@@ -143,9 +143,21 @@ export class VishnLearningKernel extends DurableObject {
       const learning = this.engine
         ? await this.engine.tickScheduler({ allowExternalTraining })
         : { status: "blocked", reason: "learning_store_integrity_failure", integrity: this.learningStoreDiagnostic };
+      const recoveredArtifacts = [];
+      for (const job of this.researchScheduler.list()) {
+        if (!job.config?.genesis) continue;
+        for (const run of this.researchScheduler.runs(job.id)) {
+          const resultMissing = !this.research.state.results["res_" + run.id];
+          const findingMissing = !this.research.state.findings["finding_" + run.id];
+          const followupMissing = run.verification?.verified === true && !this.research.state.objectives["obj_replication_" + run.id];
+          if (resultMissing || findingMissing || followupMissing) {
+            recoveredArtifacts.push(this.persistR001Run(job, run));
+          }
+        }
+      }
       const research = await this.researchScheduler.tick();
       if (research.run) this.persistR001Run(research.job, research.run);
-      return { learning, research };
+      return { learning, research, recovered_artifacts: recoveredArtifacts };
     } finally {
       this._scheduledTickInProgress = false;
       try {
@@ -185,7 +197,7 @@ export class VishnLearningKernel extends DurableObject {
       return { status: "unlinked_run_rejected", run_id: run.id };
     }
     const resultId = "res_" + run.id;
-    if (this.research.state.results[resultId]) return { status: "already_recorded", result_id: resultId };
+    const findingId = "finding_" + run.id;
     const verified = run.verification?.verified === true;
     const resultStatus = run.status === "failed" ? "failed" : verified ? "completed" : "inconclusive";
     const resultMetrics = run.result?.metrics || {};
@@ -195,34 +207,38 @@ export class VishnLearningKernel extends DurableObject {
       "Independent evaluation verifies aggregate metric recomputation only; it does not establish causal validity, superiority or general intelligence.",
       ...(verified ? [] : ["The independent evaluator did not verify this run. No learning or capability-improvement claim is accepted."])
     ];
-    this.research.recordResult({
-      id: resultId,
-      experiment_id: refs.experiment_id,
-      run_id: run.id,
-      status: resultStatus,
-      metrics: {
-        rows: resultMetrics,
-        design,
-        config_sha256: run.config_sha256,
-        result_sha256: run.result_sha256,
-        verification: run.verification || { verified: false, reason: "not_evaluated" },
-        execution_profile: run.execution_profile || null
-      },
-      evidence_refs: ["sha256:" + run.result_sha256],
-      evaluator: run.verification?.evaluator || "not_run",
-      limitations,
-      verified
-    });
-    this.research.recordFinding({
-      id: "finding_" + run.id,
-      hypothesis_id: refs.hypothesis_id,
-      status: "inconclusive",
-      statement: verified
-        ? "The independent evaluator reproduced the registered aggregate metrics. This verifies execution and metric integrity only; the scientific hypothesis remains inconclusive pending ablation and independent replication."
-        : "The execution artifact was preserved, but independent evaluation did not verify it. No learning claim is accepted.",
-      evidence_refs: [resultId],
-      limitations
-    });
+    if (!this.research.state.results[resultId]) {
+      this.research.recordResult({
+        id: resultId,
+        experiment_id: refs.experiment_id,
+        run_id: run.id,
+        status: resultStatus,
+        metrics: {
+          rows: resultMetrics,
+          design,
+          config_sha256: run.config_sha256,
+          result_sha256: run.result_sha256,
+          verification: run.verification || { verified: false, reason: "not_evaluated" },
+          execution_profile: run.execution_profile || null
+        },
+        evidence_refs: ["sha256:" + run.result_sha256],
+        evaluator: run.verification?.evaluator || "not_run",
+        limitations,
+        verified
+      });
+    }
+    if (!this.research.state.findings[findingId]) {
+      this.research.recordFinding({
+        id: findingId,
+        hypothesis_id: refs.hypothesis_id,
+        status: "inconclusive",
+        statement: verified
+          ? "The independent evaluator reproduced the registered aggregate metrics. This verifies execution and metric integrity only; the scientific hypothesis remains inconclusive pending ablation and independent replication."
+          : "The execution artifact was preserved, but independent evaluation did not verify it. No learning claim is accepted.",
+        evidence_refs: [resultId],
+        limitations
+      });
+    }
 
     if (verified && run.status === "completed") {
       const maxSeed = Math.max(...run.config.seeds);
