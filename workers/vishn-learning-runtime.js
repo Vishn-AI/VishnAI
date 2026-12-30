@@ -62,7 +62,8 @@ export class VishnLearningKernel extends DurableObject {
         backend: new ResearchJobSqlBackend(ctx.storage.sql),
         runner: runVishnR001,
         evaluator: independentlyEvaluateR001,
-        maxDailyRuns: 3
+        maxDailyRuns: 3,
+        leaseTimeoutMs: 60000
       });
       this.conversation = new FounderConversationSqlBackend(ctx.storage.sql);
       this.ensureBootstrapResearch();
@@ -155,10 +156,34 @@ export class VishnLearningKernel extends DurableObject {
     return { status: "registered_and_authorised", job_id: created.job.id };
   }
 
+  async acquireResearchTickLease() {
+    return this.ctx.storage.transaction(async transaction => {
+      const now = Date.now();
+      const current = await transaction.get("research_tick_lease");
+      if (current && Number(current.lease_until) > now) return null;
+      const lease = {
+        id: crypto.randomUUID(),
+        acquired_at: now,
+        lease_until: now + 120000
+      };
+      await transaction.put("research_tick_lease", lease);
+      return lease;
+    });
+  }
+
+  async releaseResearchTickLease(lease) {
+    if (!lease?.id) return;
+    await this.ctx.storage.transaction(async transaction => {
+      const current = await transaction.get("research_tick_lease");
+      if (current?.id === lease.id) await transaction.delete("research_tick_lease");
+    });
+  }
+
   async scheduledTick() {
-    // Durable scheduler leases are the concurrency gate. An in-memory flag
-    // can survive a partially interrupted Durable Object invocation and
-    // permanently suppress future ticks, so do not use one here.
+    const tickLease = await this.acquireResearchTickLease();
+    if (!tickLease) {
+      return { status: "skipped", reason: "another_research_tick_holds_the_durable_lease" };
+    }
     let pilotMigration = null;
     let learning = null;
     let recoveredArtifacts = [];
@@ -214,6 +239,14 @@ export class VishnLearningKernel extends DurableObject {
       try { await this.ctx.storage.put("last_research_tick", receipt); } catch {}
       throw error;
     } finally {
+      try {
+        await this.releaseResearchTickLease(tickLease);
+      } catch (error) {
+        console.error(JSON.stringify({
+          message: "failed to release durable research tick lease",
+          error: String(error?.message || error).slice(0, 300)
+        }));
+      }
       try {
         await scheduleNextAutonomousTick(this.ctx.storage);
       } catch (error) {
