@@ -12,7 +12,7 @@ function validateConfig(config = {}) {
   const experimentId = String(config.experiment_id || "VISHN-R001");
   if (experimentId !== "VISHN-R001") throw new Error("Only the registered VISHN-R001 experiment is executable.");
   if (!seeds.length || seeds.length > 5 || !seeds.every(seed => Number.isSafeInteger(seed) && seed >= 0)) throw new Error("seeds must contain 1..5 non-negative safe integers.");
-  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 20 || scenariosPerSeed > 1000 || seeds.length * scenariosPerSeed > 5000) throw new Error("R001 scenario budget must be 20..1000 per seed and at most 5000 total.");
+  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 5 || scenariosPerSeed > 1000 || seeds.length * scenariosPerSeed > 5000) throw new Error("R001 scenario budget must be 5..1000 per seed and at most 5000 total.");
   if (!Number.isInteger(maxTime) || maxTime < 6 || maxTime > 30) throw new Error("maxTime must be between 6 and 30.");
   const genesis = config.genesis && typeof config.genesis === "object" ? {
     objective_id: String(config.genesis.objective_id || ""),
