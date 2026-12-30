@@ -51,26 +51,12 @@ export class VishnLearningKernel extends DurableObject {
     this.env = env;
     this.engine = null;
     this.learningStoreDiagnostic = null;
+    this.learningReady = null;
+    // Keep autonomous research startup independent from the damaged learning
+    // event chain. The research path must not spend its execution budget
+    // repeatedly reconstructing a learning store that is already known to be
+    // in read-only recovery mode.
     this.ready = ctx.blockConcurrencyWhile(async () => {
-      const backend = new DurableObjectSqlBackend(ctx.storage.sql);
-      let store = null;
-      try {
-        store = new LearningStore(backend);
-        this.learningStoreDiagnostic = store.verifyChain();
-      } catch {
-        try {
-          const events = backend.loadEvents();
-          const diagnosis = inspectLearningEventChain(events);
-          this.learningStoreDiagnostic = diagnosis.ok
-            ? { ok: false, reason: "store_initialization_failed", total_events: events.length }
-            : diagnosis;
-        } catch {
-          this.learningStoreDiagnostic = { ok: false, reason: "learning_event_read_failed" };
-        }
-      }
-      const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
-        new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env })
-      );
       this.research = new GenesisWorkspace(new GenesisDurableObjectSqlBackend(ctx.storage.sql), { actor: "authenticated_research_operator" });
       this.researchScheduler = new PersistentResearchScheduler({
         backend: new ResearchJobSqlBackend(ctx.storage.sql),
@@ -80,18 +66,56 @@ export class VishnLearningKernel extends DurableObject {
       });
       this.conversation = new FounderConversationSqlBackend(ctx.storage.sql);
       this.ensureBootstrapResearch();
-      if (store) this.engine = new TrainingEngine({
-        store,
-        teachers,
-        budget: {
-          dailyLimitUsd: Number(env.VISHN_DAILY_BUDGET_USD ?? 0.05),
-          maxCallsPerDay: boundedInteger(env.VISHN_MAX_CALLS_PER_DAY, 2, 1, 10),
-          maxSessionEstimatedUsd: Number(env.VISHN_SESSION_BUDGET_USD ?? 0.05),
-          maxOutputTokens: boundedInteger(env.VISHN_MAX_OUTPUT_TOKENS, 800, 256, 1600)
-        },
-        retentionDelayMs: 24 * 60 * 60 * 1000
-      });
     });
+  }
+
+  async ensureLearningEngine() {
+    await this.ready;
+    if (this.engine || this.learningStoreDiagnostic) return this.engine;
+    if (!this.learningReady) {
+      this.learningReady = (async () => {
+        const backend = new DurableObjectSqlBackend(this.ctx.storage.sql);
+        let store = null;
+        try {
+          store = new LearningStore(backend);
+          this.learningStoreDiagnostic = store.verifyChain();
+        } catch (error) {
+          try {
+            const events = backend.loadEvents();
+            const diagnosis = inspectLearningEventChain(events);
+            this.learningStoreDiagnostic = diagnosis.ok
+              ? { ok: false, reason: "store_initialization_failed", total_events: events.length, initialization_error: String(error?.message || error).slice(0, 240) }
+              : diagnosis;
+          } catch {
+            this.learningStoreDiagnostic = { ok: false, reason: "learning_event_read_failed", initialization_error: String(error?.message || error).slice(0, 240) };
+          }
+        }
+        if (store) {
+          const teachers = DEFAULT_TEACHER_PROFILES.map(profile =>
+            new TeacherProvider(profile, { fetchImpl: globalThis.fetch, env: this.env })
+          );
+          this.engine = new TrainingEngine({
+            store,
+            teachers,
+            budget: {
+              dailyLimitUsd: Number(this.env.VISHN_DAILY_BUDGET_USD ?? 0.05),
+              maxCallsPerDay: boundedInteger(this.env.VISHN_MAX_CALLS_PER_DAY, 2, 1, 10),
+              maxSessionEstimatedUsd: Number(this.env.VISHN_SESSION_BUDGET_USD ?? 0.05),
+              maxOutputTokens: boundedInteger(this.env.VISHN_MAX_OUTPUT_TOKENS, 800, 256, 1600)
+            },
+            retentionDelayMs: 24 * 60 * 60 * 1000
+          });
+        }
+      })().catch(error => {
+        this.learningStoreDiagnostic = {
+          ok: false,
+          reason: "learning_store_initialization_failed",
+          initialization_error: String(error?.message || error).slice(0, 240)
+        };
+      });
+    }
+    await this.learningReady;
+    return this.engine;
   }
 
   ensureBootstrapResearch() {
