@@ -51,7 +51,6 @@ export class VishnLearningKernel extends DurableObject {
     this.env = env;
     this.engine = null;
     this.learningStoreDiagnostic = null;
-    this._scheduledTickInProgress = false;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const backend = new DurableObjectSqlBackend(ctx.storage.sql);
       let store = null;
@@ -133,10 +132,9 @@ export class VishnLearningKernel extends DurableObject {
   }
 
   async scheduledTick() {
-    if (this._scheduledTickInProgress) {
-      return { status: "skipped", reason: "autonomous_tick_already_running" };
-    }
-    this._scheduledTickInProgress = true;
+    // Durable scheduler leases are the concurrency gate. An in-memory flag
+    // can survive a partially interrupted Durable Object invocation and
+    // permanently suppress future ticks, so do not use one here.
     try {
       await this.ready;
       const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
@@ -160,7 +158,6 @@ export class VishnLearningKernel extends DurableObject {
       if (research.run) this.persistR001Run(research.job, research.run);
       return { learning, research, recovered_artifacts: recoveredArtifacts };
     } finally {
-      this._scheduledTickInProgress = false;
       try {
         await scheduleNextAutonomousTick(this.ctx.storage);
       } catch (error) {
