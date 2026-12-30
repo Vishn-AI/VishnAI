@@ -68,7 +68,7 @@ test("stale bootstrap is re-registered as a bounded pilot without overwriting th
   assert.equal(job.config.scenariosPerSeed, 5);
   assert.equal(job.config.genesis.experiment_id, "exp_vishn_foundation_r001_smoke5");
   assert.ok(research.state.experiments["exp_vishn_foundation_r001"]);
-  assert.ok(research.state.experiments["exp_vishn_foundation_r001"]);
+  assert.ok(research.state.experiments["exp_vishn_foundation_r001_smoke5"]);
 });
 
 test("bootstrap pilot migration does not interrupt a live execution lease", () => {
