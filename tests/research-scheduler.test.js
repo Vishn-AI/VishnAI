@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { MemoryResearchJobBackend, PersistentResearchScheduler } from "../engine/research-scheduler.js";
 
 const runner=async config=>({experiment:"R001-test",design:config,metrics:[{policy:"baseline",score:0.5}]});
-function setup(){let t=0;return new PersistentResearchScheduler({backend:new MemoryResearchJobBackend(),runner,clock:()=>new Date(1700000000000+t++).toISOString()});}
+function setup(){let t=0;return new PersistentResearchScheduler({backend:new MemoryResearchJobBackend(),runner,evaluator:async()=>({verified:true,evaluator:"test-independent-v1"}),clock:()=>new Date(1700000000000+t++).toISOString()});}
 
 test("research jobs require approval and survive backend reconstruction",async()=>{
  const scheduler=setup();const job=scheduler.create({question:"Does evidence gating reduce incorrect closure?",scope:"Synthetic R001 only.",budget_runs:1});
@@ -43,4 +43,42 @@ test("recovery counts the interrupted repeat against the approved run budget",as
  backend.update(j.id,{status:"running",runs_used:1,started_at:"2024-01-01T00:00:00.000Z"});
  backend.saveRun({id:"rrun_repeat",job_id:j.id,config:j.config,config_sha256:"c",result:{metrics:[{score:1}]},result_sha256:"saved-hash",status:"completed",created_at:"2024-01-01T00:00:01.000Z"});
  await s.tick();assert.equal(s.list()[0].runs_used,2);assert.equal(s.list()[0].status,"completed");
+});
+
+test("scheduler requires persisted founder authorisation before execution", async () => {
+ const backend=new MemoryResearchJobBackend();
+ const scheduler=new PersistentResearchScheduler({backend,runner,evaluator:async()=>({verified:true})});
+ const job=scheduler.create({question:"Test missing authorisation",scope:"Must fail closed."});
+ backend.update(job.id,{status:"approved"});
+ const result=await scheduler.tick();
+ assert.equal(result.status,"blocked");
+ assert.equal(result.reason,"missing_founder_authorization");
+ assert.equal(backend.listRuns(job.id).length,0);
+});
+
+test("scheduler preserves unverified execution without declaring learning", async () => {
+ const backend=new MemoryResearchJobBackend();
+ const scheduler=new PersistentResearchScheduler({backend,runner,evaluator:async()=>({verified:false,reason:"metric_mismatch"})});
+ const job=scheduler.create({question:"Test evaluator rejection",scope:"No claim without independent evaluation."});
+ scheduler.approve(job.id);
+ const result=await scheduler.tick();
+ assert.equal(result.status,"completed");
+ assert.equal(result.verified,false);
+ assert.equal(result.run.status,"inconclusive");
+ assert.equal(result.run.verification.reason,"metric_mismatch");
+});
+
+test("scheduler enforces a rolling daily execution budget", async () => {
+ const backend=new MemoryResearchJobBackend();
+ let t=0;
+ const scheduler=new PersistentResearchScheduler({backend,runner,evaluator:async()=>({verified:true}),maxDailyRuns:1,clock:()=>new Date(1700000000000+t++).toISOString()});
+ const first=scheduler.create({question:"First bounded run",scope:"Daily budget test."});
+ const second=scheduler.create({question:"Second bounded run",scope:"Must wait."});
+ scheduler.approve(first.id);
+ scheduler.approve(second.id);
+ assert.equal((await scheduler.tick()).status,"completed");
+ const limited=await scheduler.tick();
+ assert.equal(limited.status,"budget_exhausted");
+ assert.equal(limited.runs_in_last_24h,1);
+ assert.equal(backend.get(second.id).status,"approved");
 });

@@ -151,3 +151,22 @@ This makes the four initial foundations more directly usable: persistent researc
 ## EXP-007 — Provenance- and time-constrained memory retrieval
 
 The hourly research runtime now executes five registered synthetic experiments. This includes [COMP-001](docs/research/COMP-001-compositional-program-induction.md), a held-out symbolic composition benchmark, and [EXP-007](docs/EXP-007-provenance-temporal-memory-retrieval.md), a provenance- and time-constrained memory retrieval benchmark. It compares recency-only retrieval with a guarded procedure that filters by validity interval, access scope, verification state and source provenance. It is a synthetic contract benchmark, not a deployed memory service or a general semantic-retrieval result. The experiment does not mutate production code, memory or policy.
+
+
+## Founder-to-experiment execution pathway
+
+The private Founder Workspace exposes one end-to-end, approval-aware research pathway:
+
+1. A founder enters `research R001: <context>` in the persistent conversation.
+2. `engine/founder-research.js` registers a Genesis objective, falsifiable hypothesis and experiment protocol, then creates a persistent scheduler job.
+3. The job remains `awaiting_approval` until the founder approves it in the private console. The one-time bootstrap job is authorised by the founder's explicit first-execution request.
+4. The scheduler executes only the registered `VISHN-R001` pure-function benchmark. It accepts no arbitrary source, filesystem access, network access or external side effects. The run is bounded to at most 5,000 synthetic scenarios.
+5. `independent-evaluator.js` separately regenerates the registered scenarios and recomputes all aggregate metrics and confidence intervals. A mismatch is preserved as inconclusive; it cannot become a verified result.
+6. The complete result, evaluator checks, execution profile, configuration and hashes are stored in the Durable Object-backed research run record. Genesis stores the linked result and an inconclusive scientific finding unless later evidence supports a stronger claim.
+7. After a verified execution, the runtime queues a disjoint-seed replication. The founder-authorised replication chain is limited to three executions in any rolling 24-hour period. The scheduler pauses automatically when that budget is exhausted.
+
+The benchmark runs as a registered, side-effect-free function in the existing Worker execution environment. This is capability isolation, not a separate OS process or a general-purpose code sandbox. The system does not run model-generated code, rewrite source, train foundation-model weights or deploy experimental code. A verified benchmark execution is not proof of a scientific hypothesis or superintelligence.
+
+### Windows founder application
+
+The existing private PWA is served by the same learning Worker at `/operator`. The `windows/` package installs it as an Edge application window with Desktop and Start Menu shortcuts. It uses the same remote runtime and persistent state; live operation requires internet access and the existing founder admin token. It is not a standalone executable or offline reasoning engine.
