@@ -15,6 +15,7 @@ import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.j
 import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
 import { inspectLearningEventChain } from "../engine/learning/store.js";
 import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
+import { scheduleNextAutonomousTick, AUTONOMOUS_TICK_INTERVAL_MS } from "../engine/learning/autonomous-clock.js";
 
 const json = (value, status = 200, headers = {}) => Response.json(value, {
   status,
@@ -48,6 +49,7 @@ export class VishnLearningKernel extends DurableObject {
     this.env = env;
     this.engine = null;
     this.learningStoreDiagnostic = null;
+    this._scheduledTickInProgress = false;
     this.ready = ctx.blockConcurrencyWhile(async () => {
       const backend = new DurableObjectSqlBackend(ctx.storage.sql);
       let store = null;
@@ -86,14 +88,49 @@ export class VishnLearningKernel extends DurableObject {
   }
 
   async scheduledTick() {
-    await this.ready;
-    const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-    const learning = this.engine
-      ? await this.engine.tickScheduler({ allowExternalTraining })
-      : { status: "blocked", reason: "learning_store_integrity_failure", integrity: this.learningStoreDiagnostic };
-    const research = await this.researchScheduler.tick();
-    if (research.run) this.persistR001Run(research.job, research.run);
-    return { learning, research };
+    if (this._scheduledTickInProgress) {
+      return { status: "skipped", reason: "autonomous_tick_already_running" };
+    }
+    this._scheduledTickInProgress = true;
+    try {
+      await this.ready;
+      const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
+      const learning = this.engine
+        ? await this.engine.tickScheduler({ allowExternalTraining })
+        : { status: "blocked", reason: "learning_store_integrity_failure", integrity: this.learningStoreDiagnostic };
+      const research = await this.researchScheduler.tick();
+      if (research.run) this.persistR001Run(research.job, research.run);
+      return { learning, research };
+    } finally {
+      this._scheduledTickInProgress = false;
+      try {
+        await scheduleNextAutonomousTick(this.ctx.storage);
+      } catch (error) {
+        console.error(JSON.stringify({
+          message: "failed to schedule next autonomous learning alarm",
+          error: String(error?.message || error).slice(0, 300)
+        }));
+      }
+    }
+  }
+
+  async alarm() {
+    try {
+      await this.scheduledTick();
+    } catch (error) {
+      console.error(JSON.stringify({
+        message: "autonomous learning alarm failed",
+        error: String(error?.message || error).slice(0, 300)
+      }));
+      try {
+        await scheduleNextAutonomousTick(this.ctx.storage);
+      } catch (scheduleError) {
+        console.error(JSON.stringify({
+          message: "failed to recover autonomous learning alarm",
+          error: String(scheduleError?.message || scheduleError).slice(0, 300)
+        }));
+      }
+    }
   }
 
   persistR001Run(job, run) {
@@ -274,6 +311,11 @@ export class VishnLearningKernel extends DurableObject {
       }, 200, cors);
       return json({
         ...this.engine.getStatus(),
+        continuous_runtime: {
+          mode: "durable_object_alarm_with_cron_watchdog",
+          interval_seconds: AUTONOMOUS_TICK_INTERVAL_MS / 1000,
+          next_alarm_at: await this.ctx.storage.getAlarm()
+        },
         learning_store_integrity: this.engine.store.verifyChain(),
         public_summary: this.engine.store.publicSummary(),
         external_training_enabled: String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true"
