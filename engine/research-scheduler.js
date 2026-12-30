@@ -116,31 +116,39 @@ export class PersistentResearchScheduler {
     if(usedToday>=this.maxDailyRuns) return {status:"budget_exhausted",runs_in_last_24h:usedToday,max_daily_runs:this.maxDailyRuns,next_action:"Wait for the rolling 24-hour research budget window to reopen."};
     const job=this.backend.claimNext(now);
     if(!job)return {status:"idle",message:"No approved research job is eligible."};
-    if(!job.config?.authorization?.principal || !job.config?.authorization?.scope) {
-      const updated=this.backend.update(job.id,{status:"failed",updated_at:this.clock(),last_error:"Missing persisted founder authorization.",next_action:"Create a new approval record before execution."});
-      return {status:"blocked",job:updated,reason:"missing_founder_authorization"};
-    }
-    const executionProfile={mode:"registered_pure_worker_experiment",experiment_id:job.config.experiment_id||"VISHN-R001",arbitrary_code:false,filesystem_access:false,network_access:false,external_side_effects:false,max_scenarios:5000,authorization:job.config.authorization};
+    let stage="authorization";
+    let executionProfile=null;
     try{
+      if(!job.config?.authorization?.principal || !job.config?.authorization?.scope) throw new Error("Missing persisted founder authorization.");
+      executionProfile={mode:"registered_pure_worker_experiment",experiment_id:job.config.experiment_id||"VISHN-R001",arbitrary_code:false,filesystem_access:false,network_access:false,external_side_effects:false,max_scenarios:Math.min(5000,(job.config.seeds?.length||1)*(job.config.scenariosPerSeed||1)),authorization:job.config.authorization};
+      this.backend.update(job.id,{updated_at:this.clock(),next_action:"Executing registered benchmark; no result is accepted until independent evaluation completes."});
+      stage="registered_benchmark";
       const result=await this.runner(job.config);
+      this.backend.update(job.id,{updated_at:this.clock(),next_action:"Benchmark returned; independently recomputing every registered metric."});
+      stage="independent_evaluation";
       let verification;
       try { verification=await this.evaluator({config:job.config,result,job}); }
       catch(error) { verification={verified:false,evaluator:"VISHN-evaluator-error",reason:"evaluator_failed",error:String(error?.message||error).slice(0,300)}; }
       const verified=verification?.verified===true;
+      this.backend.update(job.id,{updated_at:this.clock(),next_action:"Independent evaluation finished; persisting the complete result and verification artifact."});
+      stage="artifact_persistence";
       const artifact={result,verification,execution_profile:executionProfile};
       const configSha=digest(job.config),resultSha=digest(artifact);
       const run={id:"rrun_"+randomUUID(),job_id:job.id,config:job.config,config_sha256:configSha,result,result_sha256:resultSha,verification,execution_profile:executionProfile,status:verified?"completed":"inconclusive",created_at:this.clock()};
       this.backend.saveRun(run);
+      this.backend.update(job.id,{updated_at:this.clock(),next_action:"Verified result artifact persisted; finalising the persistent objective record."});
+      stage="job_finalization";
       const used=job.runs_used+1,done=used>=job.budget_runs;
       const updated=this.backend.update(job.id,{status:done?"completed":"approved",runs_used:used,updated_at:this.clock(),completed_at:done?this.clock():null,last_error:null,next_action:verified?(done?"Independently verified execution; next bounded investigation may be queued.":"Another authorised repeat remains."):"Execution completed but independent evaluation did not verify the artifact; no learning claim is permitted."});
       return {status:"completed",verified,job:updated,run};
     }catch(error){
-      const failure={error:String(error?.message||error).slice(0,500),stage:"registered_experiment_execution"};
+      const failure={error:String(error?.message||error).slice(0,500),stage:"registered_experiment_execution",last_stage:stage};
       const failedAt=this.clock();
-      const artifact={result:failure,verification:{verified:false,evaluator:"not_run",reason:"experiment_execution_failed"},execution_profile:executionProfile};
-      const run={id:"rrun_"+randomUUID(),job_id:job.id,config:job.config,config_sha256:digest(job.config),result:failure,result_sha256:digest(artifact),verification:artifact.verification,execution_profile:executionProfile,status:"failed",created_at:failedAt};
+      const profile=executionProfile||{mode:"registered_pure_worker_experiment",arbitrary_code:false,filesystem_access:false,network_access:false,external_side_effects:false};
+      const artifact={result:failure,verification:{verified:false,evaluator:"not_run",reason:"experiment_execution_failed"},execution_profile:profile};
+      const run={id:"rrun_"+randomUUID(),job_id:job.id,config:job.config,config_sha256:digest(job.config),result:failure,result_sha256:digest(artifact),verification:artifact.verification,execution_profile:profile,status:"failed",created_at:failedAt};
       try { this.backend.saveRun(run); } catch {}
-      const updated=this.backend.update(job.id,{status:"failed",runs_used:job.runs_used+1,updated_at:failedAt,completed_at:failedAt,last_error:failure.error,next_action:"Failure artifact preserved. Inspect it and explicitly authorise a revised attempt."});
+      const updated=this.backend.update(job.id,{status:"failed",runs_used:job.runs_used+1,updated_at:failedAt,completed_at:failedAt,last_error:failure.error,next_action:"Failure at stage "+stage+". Failure artifact preserved where storage permitted; inspect before explicitly authorising another attempt."});
       return {status:"failed",job:updated,run};
     }
   }
