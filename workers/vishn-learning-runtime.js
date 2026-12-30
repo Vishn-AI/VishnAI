@@ -109,6 +109,26 @@ export class VishnLearningKernel extends DurableObject {
       founderNote: "Founder-authorised initial execution requested in the Vishn Foundation first-complete-execution-loop brief."
     });
     this.researchScheduler.approve(created.job.id, "founder_explicit_request", "bounded_r001_replication_chain");
+    if (this.conversation.list(1).length === 0) {
+      const at = new Date().toISOString();
+      this.conversation.append({
+        id: crypto.randomUUID(),
+        role: "user",
+        content: "Founder instruction imported from the current foundation brief: establish one complete pathway from founder intent through a persistent research objective, authorised remote execution, an actual experiment, independent evaluation, a verified execution record and the next eligible investigation.",
+        created_at: at,
+        evidence: []
+      });
+      this.conversation.append({
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: "Registered the initial VISHN-R001 objective, falsifiable hypothesis and bounded experiment protocol. The first run is authorised by the founder's explicit request. Scientific conclusions remain inconclusive unless separately supported by evidence.",
+        created_at: at,
+        evidence: [
+          { id: created.objective.id, type: "genesis_objective", summary: created.objective.title },
+          { id: created.job.id, type: "research_job", summary: "founder-authorised initial run" }
+        ]
+      });
+    }
     return { status: "registered_and_authorised", job_id: created.job.id };
   }
 
@@ -461,7 +481,7 @@ export class VishnLearningKernel extends DurableObject {
       if (url.pathname === "/research/jobs") {
         try {
           if (body.experiment_id !== "VISHN-R001") throw new Error("Only VISHN-R001 is currently registered for remote execution.");
-          const created = createFounderResearchJob({ research: this.research, scheduler: this.researchScheduler, founderNote: String(body.scope || body.question || "Founder-created R001 objective").slice(0, 1200), seeds: body.config?.seeds || [11,29,47,83,101], scenariosPerSeed: Number(body.config?.scenariosPerSeed ?? 500), maxTime: Number(body.config?.maxTime ?? 8) });
+          const created = createFounderResearchJob({ research: this.research, scheduler: this.researchScheduler, founderNote: [body.question, body.scope].filter(value => typeof value === "string" && value.trim()).join(" | ").slice(0, 1200) || "Founder-created R001 objective", seeds: body.config?.seeds || [11,29,47,83,101], scenariosPerSeed: Number(body.config?.scenariosPerSeed ?? 500), maxTime: Number(body.config?.maxTime ?? 8) });
           return json(created, 201, cors);
         } catch (error) { return json({ error: String(error?.message || error).slice(0, 500) }, 422, cors); }
       }
