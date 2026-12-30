@@ -159,19 +159,21 @@ export class VishnLearningKernel extends DurableObject {
     // Durable scheduler leases are the concurrency gate. An in-memory flag
     // can survive a partially interrupted Durable Object invocation and
     // permanently suppress future ticks, so do not use one here.
+    let pilotMigration = null;
+    let learning = null;
+    let recoveredArtifacts = [];
     try {
       await this.ready;
-      const pilotMigration = downshiftStaleFounderR001ToPilot({
+      pilotMigration = downshiftStaleFounderR001ToPilot({
         research: this.research,
         scheduler: this.researchScheduler,
         now: new Date().toISOString(),
         leaseTimeoutMs: this.researchScheduler.leaseTimeoutMs
       });
       const allowExternalTraining = String(this.env.VISHN_TEACHER_AUTORUN || "").toLowerCase() === "true";
-      const learning = this.engine
+      learning = this.engine
         ? await this.engine.tickScheduler({ allowExternalTraining })
         : { status: this.learningStoreDiagnostic ? "blocked" : "deferred", reason: this.learningStoreDiagnostic ? "learning_store_integrity_failure" : "learning_engine_not_initialized", integrity: this.learningStoreDiagnostic };
-      const recoveredArtifacts = [];
       for (const job of this.researchScheduler.list()) {
         if (!job.config?.genesis) continue;
         ensureGenesisRecordsForJob({ research: this.research, job });
@@ -186,7 +188,31 @@ export class VishnLearningKernel extends DurableObject {
       }
       const research = await this.researchScheduler.tick();
       if (research.run) this.persistR001Run(research.job, research.run);
-      return { learning, research, recovered_artifacts: recoveredArtifacts, pilot_migration: pilotMigration };
+      const receipt = {
+        at: new Date().toISOString(),
+        status: research.status,
+        job_id: research.job?.id || null,
+        run_id: research.run?.id || null,
+        verified: research.run?.verification?.verified === true,
+        run_status: research.run?.status || null,
+        pilot_migration: pilotMigration?.status || null,
+        learning_status: learning?.status || "not_started",
+        recovered_artifacts: recoveredArtifacts.length,
+        next_action: research.job?.next_action || null
+      };
+      await this.ctx.storage.put("last_research_tick", receipt);
+      return { learning, research, recovered_artifacts: recoveredArtifacts, pilot_migration: pilotMigration, receipt };
+    } catch (error) {
+      const receipt = {
+        at: new Date().toISOString(),
+        status: "failed",
+        error: String(error?.message || error).slice(0, 300),
+        pilot_migration: pilotMigration?.status || null,
+        learning_status: learning?.status || "not_started",
+        recovered_artifacts: recoveredArtifacts.length
+      };
+      try { await this.ctx.storage.put("last_research_tick", receipt); } catch {}
+      throw error;
     } finally {
       try {
         await scheduleNextAutonomousTick(this.ctx.storage);
@@ -355,10 +381,16 @@ export class VishnLearningKernel extends DurableObject {
           runs_used: latestJob.runs_used,
           budget_runs: latestJob.budget_runs,
           attempts: latestJob.attempts,
+          started_at: latestJob.started_at || null,
+          updated_at: latestJob.updated_at || null,
           authorization_present: Boolean(latestJob.config?.authorization?.principal && latestJob.config?.authorization?.scope),
+          experiment_id: latestJob.config?.genesis?.experiment_id || null,
+          seeds_count: Array.isArray(latestJob.config?.seeds) ? latestJob.config.seeds.length : null,
+          scenarios_per_seed: latestJob.config?.scenariosPerSeed ?? null,
           last_error: latestJob.last_error ? String(latestJob.last_error).slice(0, 240) : null,
           next_action: String(latestJob.next_action || "").slice(0, 240)
         } : null,
+        last_research_tick: await this.ctx.storage.get("last_research_tick") || null,
         learning_store_diagnostic: this.learningStoreDiagnostic ? {
           ok: this.learningStoreDiagnostic.ok === true,
           reason: this.learningStoreDiagnostic.reason || null,
