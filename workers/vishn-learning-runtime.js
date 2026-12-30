@@ -733,15 +733,6 @@ export class VishnLearningKernel extends DurableObject {
 }
 
 export default {
-  async scheduled(_controller, env, ctx) {
-    const stub = env.LEARNING_KERNEL.getByName("vishn-learning-primary");
-    ctx.waitUntil(stub.scheduledTick().catch(error => {
-      console.error(JSON.stringify({
-        message: "scheduled learning tick failed",
-        error: String(error?.message || error).slice(0, 300)
-      }));
-    }));
-  },
   async fetch(request, env) {
     const stub = env.LEARNING_KERNEL.getByName("vishn-learning-primary");
     try {
