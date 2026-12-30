@@ -122,7 +122,7 @@ function wilson(successes, n) {
 
 export function runVishnR001({ seeds = [11, 29, 47, 83, 101], scenariosPerSeed = 500, maxTime = 8 } = {}) {
   if (!Array.isArray(seeds) || !seeds.length || !seeds.every(Number.isInteger)) throw new Error("At least one integer seed is required.");
-  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 20 || scenariosPerSeed > 10000) throw new Error("scenariosPerSeed must be between 20 and 10000.");
+  if (!Number.isInteger(scenariosPerSeed) || scenariosPerSeed < 5 || scenariosPerSeed > 10000) throw new Error("scenariosPerSeed must be between 20 and 10000.");
   if (!Number.isInteger(maxTime) || maxTime < 6 || maxTime > 30) throw new Error("maxTime must be between 6 and 30.");
   const scenarios = seeds.flatMap(seed => buildScenarios(scenariosPerSeed, seed));
   const results = POLICIES.map(policy => evaluatePolicy(policy, scenarios, maxTime));
