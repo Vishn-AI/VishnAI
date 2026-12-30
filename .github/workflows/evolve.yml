@@ -15,7 +15,7 @@ on:
       - ".github/workflows/evolve.yml"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: vishn-research-cycle
@@ -85,7 +85,9 @@ jobs:
         run: npm test
 
   scheduled-evolution:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
     needs: [research, operations]
     runs-on: ubuntu-latest
     timeout-minutes: 20
