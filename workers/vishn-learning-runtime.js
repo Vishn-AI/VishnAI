@@ -454,6 +454,7 @@ export class VishnLearningKernel extends DurableObject {
         ...this.engine.getStatus(),
         research_scheduler: {
           max_daily_runs: this.researchScheduler.maxDailyRuns,
+          lease_timeout_seconds: this.researchScheduler.leaseTimeoutMs / 1000,
           runs_in_last_24h: this.researchScheduler.backend.countRunsSince(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
           execution_scope: "registered VISHN-R001 only"
         },

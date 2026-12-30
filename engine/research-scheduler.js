@@ -37,7 +37,17 @@ export class MemoryResearchJobBackend {
   update(id, patch) { const job=this.jobs.get(id); if(!job) return null; Object.assign(job,clone(patch)); return clone(job); }
   claimNext(at) { const job=[...this.jobs.values()].filter(x=>x.status==="approved").sort((a,b)=>a.created_at.localeCompare(b.created_at))[0]; if(!job)return null; job.status="running";job.started_at=at;job.attempts+=1;job.updated_at=at;return clone(job); }
   saveRun(run) { if(this.runs.has(run.id)) throw new Error("Duplicate research run.");this.runs.set(run.id,clone(run));return clone(run); }
-  recoverInterrupted(at) { for(const job of this.jobs.values()) if(job.status==="running") { const prior=[...this.runs.values()].find(run=>run.job_id===job.id&&run.created_at>=job.started_at); if(prior) { const used=job.runs_used+1,done=used>=job.budget_runs,failed=prior.status==="failed"; Object.assign(job,{status:failed?"failed":done?"completed":"approved",runs_used:used,completed_at:done||failed?at:null,updated_at:at,next_action:failed?"Recovered preserved failed artifact; inspect before any new authorisation.":"Recovered persisted experiment artifact after interrupted worker."}); } else Object.assign(job,{status:"approved",updated_at:at,next_action:"Recovered interrupted execution; safe to retry under the existing approval and budget."}); } }
+  recoverInterrupted(at,staleBefore=at) {
+    for(const job of this.jobs.values()) if(job.status==="running") {
+      const prior=[...this.runs.values()].find(run=>run.job_id===job.id&&run.created_at>=job.started_at);
+      if(prior) {
+        const used=job.runs_used+1,done=used>=job.budget_runs,failed=prior.status==="failed";
+        Object.assign(job,{status:failed?"failed":done?"completed":"approved",runs_used:used,completed_at:done||failed?at:null,updated_at:at,next_action:failed?"Recovered preserved failed artifact; inspect before any new authorisation.":"Recovered persisted experiment artifact after interrupted worker."});
+      } else if(!job.started_at || job.started_at<=staleBefore) {
+        Object.assign(job,{status:"approved",updated_at:at,next_action:"Recovered stale interrupted execution after its lease expired; retry under the existing approval and budget."});
+      }
+    }
+  }
   getRun(id) { return clone(this.runs.get(id)||null); }
   listRuns(jobId) { return [...this.runs.values()].filter(x=>x.job_id===jobId).map(clone); }
   countRunsSince(since) { return [...this.runs.values()].filter(run => run.created_at >= since).length; }
@@ -57,7 +67,7 @@ export class ResearchJobSqlBackend {
   update(id,p){const current=this.get(id);if(!current)return null;const n={...current,...p};this.sql.exec("UPDATE vishn_research_jobs SET status=?,config_json=?,budget_runs=?,runs_used=?,attempts=?,updated_at=?,approved_at=?,started_at=?,completed_at=?,last_error=?,next_action=? WHERE id=?",n.status,JSON.stringify(n.config),n.budget_runs,n.runs_used,n.attempts,n.updated_at,n.approved_at||null,n.started_at||null,n.completed_at||null,n.last_error||null,n.next_action,id);return n;}
   claimNext(at){const job=this.sql.exec("SELECT * FROM vishn_research_jobs WHERE status='approved' AND runs_used<budget_runs ORDER BY created_at LIMIT 1").toArray()[0];if(!job)return null;const changed=this.sql.exec("UPDATE vishn_research_jobs SET status='running',started_at=?,updated_at=?,attempts=attempts+1 WHERE id=? AND status='approved'",at,at,job.id);if(changed.rowsWritten!==1)return null;return this.get(job.id);}
   saveRun(r){const artifact={schema:"vishn.research-artifact/1",result:r.result,verification:r.verification||null,execution_profile:r.execution_profile||null};this.sql.exec("INSERT INTO vishn_research_runs (id,job_id,config_json,config_sha256,result_json,result_sha256,status,created_at) VALUES (?,?,?,?,?,?,?,?)",r.id,r.job_id,JSON.stringify(r.config),r.config_sha256,JSON.stringify(artifact),r.result_sha256,r.status,r.created_at);return r;}
-  recoverInterrupted(at){const rows=this.sql.exec("SELECT id,runs_used,budget_runs,started_at FROM vishn_research_jobs WHERE status='running'").toArray();for(const row of rows){const prior=this.sql.exec("SELECT id,status FROM vishn_research_runs WHERE job_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",row.id,row.started_at).toArray()[0];if(prior){const used=row.runs_used+1,done=used>=row.budget_runs,failed=prior.status==="failed";this.sql.exec("UPDATE vishn_research_jobs SET status=?,runs_used=?,completed_at=?,updated_at=?,next_action=? WHERE id=? AND status='running'",failed?"failed":done?"completed":"approved",used,done||failed?at:null,at,failed?"Recovered preserved failed artifact; inspect before any new authorisation.":"Recovered persisted experiment artifact after interrupted worker.",row.id);}else this.sql.exec("UPDATE vishn_research_jobs SET status='approved',updated_at=?,next_action=? WHERE id=? AND status='running'",at,"Recovered interrupted execution; safe to retry under the existing approval and budget.",row.id);}}
+  recoverInterrupted(at,staleBefore=at){const rows=this.sql.exec("SELECT id,runs_used,budget_runs,started_at FROM vishn_research_jobs WHERE status='running'").toArray();for(const row of rows){const prior=this.sql.exec("SELECT id,status FROM vishn_research_runs WHERE job_id=? AND created_at>=? ORDER BY created_at DESC LIMIT 1",row.id,row.started_at).toArray()[0];if(prior){const used=row.runs_used+1,done=used>=row.budget_runs,failed=prior.status==="failed";this.sql.exec("UPDATE vishn_research_jobs SET status=?,runs_used=?,completed_at=?,updated_at=?,next_action=? WHERE id=? AND status='running'",failed?"failed":done?"completed":"approved",used,done||failed?at:null,at,failed?"Recovered preserved failed artifact; inspect before any new authorisation.":"Recovered persisted experiment artifact after interrupted worker.",row.id);}else if(!row.started_at||row.started_at<=staleBefore)this.sql.exec("UPDATE vishn_research_jobs SET status='approved',updated_at=?,next_action=? WHERE id=? AND status='running'",at,"Recovered stale interrupted execution after its lease expired; retry under the existing approval and budget.",row.id);}}
   runRow(r) {
     if (!r) return null;
     const stored = JSON.parse(r.result_json);
@@ -72,10 +82,11 @@ export class ResearchJobSqlBackend {
 }
 
 export class PersistentResearchScheduler {
-  constructor({backend,runner,evaluator=async()=>({verified:false,evaluator:"none",reason:"independent_evaluator_not_configured"}),clock=nowIso,maxDailyRuns=3}) {
+  constructor({backend,runner,evaluator=async()=>({verified:false,evaluator:"none",reason:"independent_evaluator_not_configured"}),clock=nowIso,maxDailyRuns=3,leaseTimeoutMs=120000}) {
     if(!backend||!runner||typeof evaluator!=="function") throw new Error("Research scheduler requires a persistent backend, registered runner and evaluator.");
     if(!Number.isInteger(maxDailyRuns)||maxDailyRuns<1||maxDailyRuns>10) throw new Error("maxDailyRuns must be between 1 and 10.");
-    this.backend=backend;this.runner=runner;this.evaluator=evaluator;this.clock=clock;this.maxDailyRuns=maxDailyRuns;
+    if(!Number.isInteger(leaseTimeoutMs)||leaseTimeoutMs<30000||leaseTimeoutMs>900000) throw new Error("leaseTimeoutMs must be between 30 seconds and 15 minutes.");
+    this.backend=backend;this.runner=runner;this.evaluator=evaluator;this.clock=clock;this.maxDailyRuns=maxDailyRuns;this.leaseTimeoutMs=leaseTimeoutMs;
   }
   create({question,scope,config,budget_runs=1}) {
     if(typeof question!=="string"||!question.trim()||question.length>2000)throw new Error("A research question is required.");
@@ -97,8 +108,9 @@ export class PersistentResearchScheduler {
   list(){return this.backend.list();}
   runs(id){return this.backend.listRuns(id);}
   async tick(){
-    this.backend.recoverInterrupted?.(this.clock());
     const now=this.clock();
+    const staleBefore=new Date(Date.parse(now)-this.leaseTimeoutMs).toISOString();
+    this.backend.recoverInterrupted?.(now,staleBefore);
     const since=new Date(Date.parse(now)-24*60*60*1000).toISOString();
     const usedToday=this.backend.countRunsSince?.(since)??0;
     if(usedToday>=this.maxDailyRuns) return {status:"budget_exhausted",runs_in_last_24h:usedToday,max_daily_runs:this.maxDailyRuns,next_action:"Wait for the rolling 24-hour research budget window to reopen."};
