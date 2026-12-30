@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GenesisWorkspace, GenesisMemoryBackend } from "../engine/genesis-workspace.js";
 import { MemoryResearchJobBackend, PersistentResearchScheduler } from "../engine/research-scheduler.js";
-import { createFounderResearchJob, ensureGenesisRecordsForJob, parseFounderResearchCommand, R001_EXPERIMENT_ID } from "../engine/founder-research.js";
+import { createFounderResearchJob, downshiftStaleFounderR001ToPilot, ensureGenesisRecordsForJob, parseFounderResearchCommand, R001_EXPERIMENT_ID } from "../engine/founder-research.js";
 
 function setup() {
   const research = new GenesisWorkspace(new GenesisMemoryBackend());
@@ -47,4 +47,42 @@ test("partial Genesis registration is repaired from the persistent authorised jo
   assert.equal(repaired.repaired, true);
   assert.ok(research.state.experiments[refs.experiment_id]);
   assert.equal(research.verifyChain().ok, true);
+});
+
+test("stale bootstrap is re-registered as a bounded pilot without overwriting the original protocol", () => {
+  const { research, scheduler } = setup();
+  const created = createFounderResearchJob({ research, scheduler, ids: {
+    objective_id: "obj_vishn_foundation_r001",
+    hypothesis_id: "hyp_vishn_foundation_r001",
+    experiment_id: "exp_vishn_foundation_r001"
+  }, seeds: [11,29,47,83,101], scenariosPerSeed: 500 });
+  scheduler.approve(created.job.id, "founder_explicit_request", "bounded_r001_replication_chain");
+  const started = new Date(1700000000000).toISOString();
+  scheduler.backend.update(created.job.id, { status: "running", started_at: started, attempts: 1 });
+  const now = new Date(1700000000000 + 5 * 60 * 1000).toISOString();
+  const result = downshiftStaleFounderR001ToPilot({ research, scheduler, now, leaseTimeoutMs: 120000 });
+  assert.equal(result.status, "pilot_queued");
+  const job = scheduler.backend.get(created.job.id);
+  assert.equal(job.status, "approved");
+  assert.deepEqual(job.config.seeds, [11]);
+  assert.equal(job.config.scenariosPerSeed, 20);
+  assert.equal(job.config.genesis.experiment_id, "exp_vishn_foundation_r001_pilot");
+  assert.ok(research.state.experiments["exp_vishn_foundation_r001"]);
+  assert.ok(research.state.experiments["exp_vishn_foundation_r001_pilot"]);
+});
+
+test("bootstrap pilot migration does not interrupt a live execution lease", () => {
+  const { research, scheduler } = setup();
+  const created = createFounderResearchJob({ research, scheduler, ids: {
+    objective_id: "obj_vishn_foundation_r001",
+    hypothesis_id: "hyp_vishn_foundation_r001",
+    experiment_id: "exp_vishn_foundation_r001"
+  }, seeds: [11,29,47,83,101], scenariosPerSeed: 500 });
+  scheduler.approve(created.job.id);
+  const now = new Date(1700000000000).toISOString();
+  scheduler.backend.update(created.job.id, { status: "running", started_at: now, attempts: 1 });
+  const result = downshiftStaleFounderR001ToPilot({ research, scheduler, now, leaseTimeoutMs: 120000 });
+  assert.equal(result.status, "active_lease");
+  assert.equal(scheduler.backend.get(created.job.id).status, "running");
+  assert.equal(scheduler.backend.get(created.job.id).config.scenariosPerSeed, 500);
 });
