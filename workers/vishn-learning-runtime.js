@@ -293,7 +293,31 @@ export class VishnLearningKernel extends DurableObject {
           coreResearch = { configured: true, reachable: false };
         }
       }
-      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", core_research: coreResearch }, 200, cors);
+      const jobs = this.researchScheduler.list();
+      const runs = jobs.flatMap(job => this.researchScheduler.runs(job.id)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const verifiedResults = Object.values(this.research.state.results).filter(item => item.verified === true && item.status === "completed");
+      const latestRun = runs[0] || null;
+      const researchProof = {
+        genesis_chain_valid: this.research.verifyChain().ok,
+        objectives: Object.keys(this.research.state.objectives).length,
+        hypotheses: Object.keys(this.research.state.hypotheses).length,
+        experiments: Object.keys(this.research.state.experiments).length,
+        results: Object.keys(this.research.state.results).length,
+        verified_execution_records: verifiedResults.length,
+        inconclusive_findings: Object.values(this.research.state.findings).filter(item => item.status === "inconclusive").length,
+        runs_in_last_24h: this.researchScheduler.backend.countRunsSince(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+        max_runs_per_24h: this.researchScheduler.maxDailyRuns,
+        latest_run: latestRun ? {
+          id: latestRun.id,
+          status: latestRun.status,
+          verified: latestRun.verification?.verified === true,
+          evaluator: latestRun.verification?.evaluator || "not_run",
+          created_at: latestRun.created_at,
+          result_sha256: latestRun.result_sha256
+        } : null,
+        next_job_status: jobs.find(job => job.status === "approved")?.status || jobs.find(job => job.status === "awaiting_approval")?.status || "none"
+      };
+      return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : "degraded", core_research: coreResearch, research_proof: researchProof }, 200, cors);
     }
     if (request.method === "GET" && url.pathname === "/manifest.webmanifest") {
       return json({
