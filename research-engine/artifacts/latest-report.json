@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-30T09:52:41.692346+00:00",
+  "timestamp": "2026-12-30T11:48:30.238143+00:00",
   "cycle_status": "completed",
   "synthesis_mode": "deterministic_fallback",
   "literature_ingested": 9,
@@ -9,8 +9,8 @@
   "control_baseline": {
     "accuracy": 1.0,
     "loss": 0.0,
-    "peak_ram_mb": 57,
-    "latency_ms": 47.73514549998481,
+    "peak_ram_mb": 59,
+    "latency_ms": 41.483357499998874,
     "deterministic": true,
     "passed": true,
     "cases": 6,
@@ -22,8 +22,8 @@
       "name": "baseline",
       "accuracy": 1.0,
       "loss": 0.0,
-      "peak_ram_mb": 57,
-      "latency_ms": 47.73514549998481,
+      "peak_ram_mb": 59,
+      "latency_ms": 41.483357499998874,
       "deterministic": true,
       "passed": true,
       "cases": 6,
