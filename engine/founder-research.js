@@ -97,3 +97,55 @@ export function createFounderResearchJob({
     throw error;
   }
 }
+
+/**
+ * Repair partial Genesis registration after a Worker interruption.
+ * The scheduler job is the durable intent record; this reconstructs only its
+ * fixed registered R001 objective/hypothesis/protocol, never inferred results.
+ */
+export function ensureGenesisRecordsForJob({ research, job } = {}) {
+  const refs = job?.config?.genesis;
+  if (!research || !refs?.objective_id || !refs?.hypothesis_id || !refs?.experiment_id) return { repaired: false, reason: "missing_genesis_references" };
+  if (!research.state.objectives[refs.objective_id]) {
+    research.createObjective({
+      id: refs.objective_id,
+      title: "VISHN-R001 — Temporal outcome verification",
+      question: R001_QUESTION,
+      scope: String(job.scope || R001_SCOPE),
+      success_criteria: [
+        "Execute only the registered deterministic benchmark under the approved seed and scenario budget.",
+        "Preserve the complete benchmark output, configuration, evaluator checks and content hashes.",
+        "An independently implemented evaluator must reproduce every registered metric.",
+        "Do not claim policy superiority or general intelligence from this synthetic benchmark."
+      ]
+    });
+  }
+  if (!research.state.hypotheses[refs.hypothesis_id]) {
+    research.registerHypothesis({
+      id: refs.hypothesis_id,
+      objective_id: refs.objective_id,
+      statement: "The evidence-obligation policy reduces incorrect closures under incomplete evidence while keeping false nonclosure and latency within the registered trade-off.",
+      null_hypothesis: "The evidence-obligation policy does not improve the registered trade-off over the fixed-delay and event-driven baselines.",
+      falsifier: "Independent evaluation finds no reduction in incorrect closure, or finds unacceptable false nonclosure or latency costs.",
+      metric: "incorrectClosureRate, falseNonclosureRate, meanVerificationLatency, reversalMisses, computationalCostUnits",
+      rationale: "Pre-registered synthetic benchmark hypothesis. It is a testable proposition, not an established result."
+    });
+  }
+  if (!research.state.experiments[refs.experiment_id]) {
+    research.registerExperiment({
+      id: refs.experiment_id,
+      hypothesis_id: refs.hypothesis_id,
+      protocol: JSON.stringify({
+        experiment_id: R001_EXPERIMENT_ID,
+        config: { seeds: job.config.seeds, scenariosPerSeed: job.config.scenariosPerSeed, maxTime: job.config.maxTime },
+        evaluator: "VISHN-R001-independent-v1",
+        execution: "registered pure-function runner; no filesystem, network, arbitrary code or external side effects"
+      }),
+      baseline: "Immediate, fixed-delay, event-driven and deterministic model-based policies.",
+      metrics: ["incorrectClosureRate", "falseNonclosureRate", "meanVerificationLatency", "reversalMisses", "computationalCostUnits"],
+      seed_schedule: job.config.seeds,
+      implementation_ref: "research/r001-temporal-verification/benchmark.js"
+    });
+  }
+  return { repaired: true, objective_id: refs.objective_id, hypothesis_id: refs.hypothesis_id, experiment_id: refs.experiment_id };
+}
