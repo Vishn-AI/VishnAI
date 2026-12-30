@@ -13,7 +13,7 @@ import { GenesisWorkspace, GenesisDurableObjectSqlBackend } from "../engine/gene
 import { PersistentResearchScheduler, ResearchJobSqlBackend } from "../engine/research-scheduler.js";
 import { runVishnR001 } from "../research/r001-temporal-verification/benchmark.js";
 import { independentlyEvaluateR001 } from "../research/r001-temporal-verification/independent-evaluator.js";
-import { createFounderResearchJob, parseFounderResearchCommand, R001_QUESTION } from "../engine/founder-research.js";
+import { createFounderResearchJob, ensureGenesisRecordsForJob, parseFounderResearchCommand } from "../engine/founder-research.js";
 import { FounderConversationSqlBackend, answerFounderMessage } from "../engine/founder-conversation.js";
 import { inspectLearningEventChain } from "../engine/learning/store.js";
 import { inspectVidhRuntime } from "../engine/vidh-monitor.js";
@@ -146,6 +146,7 @@ export class VishnLearningKernel extends DurableObject {
       const recoveredArtifacts = [];
       for (const job of this.researchScheduler.list()) {
         if (!job.config?.genesis) continue;
+        ensureGenesisRecordsForJob({ research: this.research, job });
         for (const run of this.researchScheduler.runs(job.id)) {
           const resultMissing = !this.research.state.results["res_" + run.id];
           const findingMissing = !this.research.state.findings["finding_" + run.id];
