@@ -67,6 +67,12 @@ export class VishnLearningKernel extends DurableObject {
       });
       this.conversation = new FounderConversationSqlBackend(ctx.storage.sql);
       this.ensureBootstrapResearch();
+      // Bootstrap the durable alarm on first activation. Without this, the
+      // autonomous loop only starts after an operator manually calls /tick.
+      // Preserve an existing alarm so ordinary isolate restarts do not defer it.
+      if (await ctx.storage.getAlarm() === null) {
+        await scheduleNextAutonomousTick(ctx.storage);
+      }
     });
   }
 
