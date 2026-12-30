@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { runRepresentationExperiment, runTemporalPredictionExperiment, runCausalInterventionExperiment, runMemoryRetrievalExperiment, runVerifiedCausalCorrectionExperiment } from "../engine/substrate-experiments.js";
 import { runCompositionalGeneralizationExperiment } from "../engine/compositional-generalization.js";
 import { RESEARCH_AGENDA } from "../engine/research-planner.js";
+import { hypothesisRecordForResult } from "../engine/research-hypothesis-record.js";
 
 test("representation experiment preserves results and reduces relation lookup operations", () => {
   const result = runRepresentationExperiment({ nodeCount: 96, iterations: 500, seed: 17 });
@@ -115,4 +116,18 @@ test("VISHN-R001 is deterministic and bounds the episode budget", () => {
   const b = runVerifiedCausalCorrectionExperiment({ episodes: 300, seed: 101 });
   assert.deepEqual(a.evidence, b.evidence);
   assert.equal(runVerifiedCausalCorrectionExperiment({ episodes: 99999, seed: 101 }).parameters.episodes, 3000);
+});
+
+
+test("verified experiment results without explicit hypotheses do not create invalid SQL rows", () => {
+  const compositional = runCompositionalGeneralizationExperiment({ seed: 19001, examplesPerPrimitive: 16, testCases: 500 });
+  assert.equal(compositional.verified, true);
+  assert.equal(compositional.hypothesis, undefined);
+  assert.equal(hypothesisRecordForResult(compositional), null);
+  assert.deepEqual(hypothesisRecordForResult({ verified: true, hypothesis: "  A testable statement.  ", evidence: { score: 1 } }), {
+    statement: "A testable statement.",
+    status: "supported_in_test_environment",
+    evidence: { score: 1 }
+  });
+  assert.equal(hypothesisRecordForResult({ verified: false, hypothesis: "Not verified." }), null);
 });
