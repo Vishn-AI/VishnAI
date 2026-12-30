@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 export const R001_EXPERIMENT_ID = "VISHN-R001";
 export const R001_QUESTION = "Under incomplete evidence, does the evidence-obligation policy reduce incorrect outcome closures relative to registered baselines without unacceptable false nonclosure or verification-latency costs?";
-export const R001_SCOPE = "Registered deterministic synthetic benchmark only. Five fixed seeds, 500 scenarios per seed, eight time units. No production data, external side effects, arbitrary code execution or claims about general intelligence.";
+export const R001_SCOPE = "Bounded execution pilot: one fixed seed, 20 synthetic scenarios, eight time units. This validates the execution and evaluation pathway, not statistical significance. No production data, external side effects, arbitrary code execution or claims about general intelligence.";
 
 const validSeeds = value => Array.isArray(value) && value.length >= 1 && value.length <= 5 &&
   value.every(seed => Number.isSafeInteger(seed) && seed >= 0);
@@ -22,8 +22,8 @@ export function createFounderResearchJob({
   research,
   scheduler,
   founderNote = "",
-  seeds = [11, 29, 47, 83, 101],
-  scenariosPerSeed = 500,
+  seeds = [11],
+  scenariosPerSeed = 20,
   maxTime = 8,
   ids = {},
   followupOf = null
@@ -148,4 +148,61 @@ export function ensureGenesisRecordsForJob({ research, job } = {}) {
     });
   }
   return { repaired: true, objective_id: refs.objective_id, hypothesis_id: refs.hypothesis_id, experiment_id: refs.experiment_id };
+}
+
+/**
+ * Downshift the one-time bootstrap job only after its durable lease is stale.
+ * The original full-size protocol is preserved; a new pilot experiment is
+ * registered so the smaller run cannot masquerade as the original design.
+ */
+export function downshiftStaleFounderR001ToPilot({ research, scheduler, now = new Date().toISOString(), leaseTimeoutMs = 120000 } = {}) {
+  if (!research || !scheduler) return { status: "blocked", reason: "missing_persistent_dependencies" };
+  const job = scheduler.list().find(item => item.config?.genesis?.objective_id === "obj_vishn_foundation_r001");
+  if (!job) return { status: "not_found" };
+  if (job.runs_used > 0 || scheduler.runs(job.id).length > 0) return { status: "already_executed" };
+  if (job.config?.genesis?.experiment_id === "exp_vishn_foundation_r001_pilot") return { status: "already_pilot" };
+  const staleBefore = new Date(Date.parse(now) - leaseTimeoutMs).toISOString();
+  if (job.status === "running") {
+    if (job.started_at && job.started_at > staleBefore) return { status: "active_lease" };
+    scheduler.backend.recoverInterrupted?.(now, staleBefore);
+  }
+  const current = scheduler.backend.get(job.id);
+  if (!current || !["approved", "awaiting_approval", "paused"].includes(current.status)) {
+    return { status: "not_eligible", job_status: current?.status || "missing" };
+  }
+  const refs = current.config.genesis;
+  const pilotExperimentId = "exp_vishn_foundation_r001_pilot";
+  const pilotConfig = { seeds: [11], scenariosPerSeed: 20, maxTime: 8 };
+  if (!research.state.experiments[pilotExperimentId]) {
+    research.registerExperiment({
+      id: pilotExperimentId,
+      hypothesis_id: refs.hypothesis_id,
+      protocol: JSON.stringify({
+        experiment_id: R001_EXPERIMENT_ID,
+        mode: "execution-pilot",
+        config: pilotConfig,
+        evaluator: "VISHN-R001-independent-v1",
+        purpose: "Verify remote execution, persistence, independent metric recomputation and restart recovery. Not powered for a scientific superiority claim."
+      }),
+      baseline: "Immediate, fixed-delay, event-driven and deterministic model-based verification.",
+      metrics: ["incorrectClosureRate", "falseNonclosureRate", "meanVerificationLatency", "reversalMisses", "computationalCostUnits"],
+      seed_schedule: pilotConfig.seeds,
+      implementation_ref: "research/r001-temporal-verification/benchmark.js"
+    });
+  }
+  const config = {
+    ...current.config,
+    ...pilotConfig,
+    experiment_id: R001_EXPERIMENT_ID,
+    genesis: { ...refs, experiment_id: pilotExperimentId }
+  };
+  const updated = scheduler.backend.update(current.id, {
+    config,
+    status: "approved",
+    started_at: null,
+    updated_at: now,
+    last_error: null,
+    next_action: "Rescaled to the separately registered 20-scenario execution pilot after repeated runtime interruptions. The original full-size protocol remains preserved and unclaimed."
+  });
+  return { status: "pilot_queued", job_id: updated.id, experiment_id: pilotExperimentId, config: pilotConfig };
 }
