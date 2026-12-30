@@ -114,7 +114,7 @@ The one-to-one teacher-learning system lives under `engine/learning/`. It is del
 
 ### Persistent scheduled runtime
 
-A separately deployable Cloudflare Worker and SQLite Durable Object are defined in `workers/vishn-learning-runtime.js` and `wrangler.learning.toml`. The runtime exposes authenticated status, session inspection, capability history, manual lesson intake, pause/resume and tick endpoints. Its scheduled trigger runs every 15 minutes.
+A separately deployable Cloudflare Worker and SQLite Durable Object are defined in `workers/vishn-learning-runtime.js` and `wrangler.learning.toml`. The runtime exposes authenticated status, session inspection, capability history, manual lesson intake, pause/resume and tick endpoints. Its five-minute Cron trigger is a watchdog; a Durable Object alarm reschedules the next bounded learning cycle five minutes after the previous cycle completes. This keeps the learning loop active between Worker requests and recovers if a scheduled invocation is delayed.
 
 Deploy separately from the public website:
 
@@ -128,7 +128,7 @@ Configure external teacher secrets only if paid teacher calls are intended:
 - `ANTHROPIC_API_KEY`, `VISHN_TEACHER_A_MODEL`, `VISHN_TEACHER_A_INPUT_USD_PER_MTOK`, `VISHN_TEACHER_A_OUTPUT_USD_PER_MTOK`
 - `OPENAI_API_KEY`, `VISHN_TEACHER_B_MODEL`, `VISHN_TEACHER_B_INPUT_USD_PER_MTOK`, `VISHN_TEACHER_B_OUTPUT_USD_PER_MTOK`
 
-The Worker is deployed at `https://vishn-learning-runtime.dhairytopia.workers.dev`. Its public `/health` endpoint has been checked successfully; administrative endpoints require the Cloudflare secret `VISHN_LEARNING_ADMIN_TOKEN`. The scheduled trigger runs every 15 minutes. The deployed default keeps `VISHN_TEACHER_AUTORUN=false`; set it to `true` only after credentials, model names and price tables are configured and the budget is accepted. The default budget ceiling is USD 0.05 per day, USD 0.05 per session and two calls per day. No Anthropic or OpenAI teacher credentials are currently configured, so external teacher calls are not running. The worker does not create credentials, pay for APIs, or deploy itself.
+The Worker is deployed at `https://vishn-learning-runtime.dhairytopia.workers.dev`. Its public `/health` endpoint has been checked successfully; administrative endpoints require the Cloudflare secret `VISHN_LEARNING_ADMIN_TOKEN`. The scheduled trigger and persistent Durable Object alarm run on a five-minute cadence. The alarm is scheduled again after each cycle, and a concurrency guard prevents overlapping ticks. The deployed default keeps `VISHN_TEACHER_AUTORUN=false`; set it to `true` only after credentials, model names and price tables are configured and the budget is accepted. The default budget ceiling is USD 0.05 per day, USD 0.05 per session and two calls per day. No Anthropic or OpenAI teacher credentials are currently configured, so external teacher calls are not running. The worker does not create credentials, pay for APIs, or deploy itself.
 
 Admin endpoints (Bearer token required): `/status`, `/sessions`, `/sessions/:id`, `/capabilities`, `POST /tick`, `POST /lesson`, `POST /pause`, and `POST /resume`. `GET /health` is a minimal public health check.
 
