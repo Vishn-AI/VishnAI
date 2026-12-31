@@ -7,6 +7,10 @@ on:
     paths:
       - "os/**"
       - ".github/workflows/build-vishn-os.yml"
+  pull_request:
+    paths:
+      - "os/**"
+      - ".github/workflows/build-vishn-os.yml"
 
 permissions:
   contents: read
@@ -48,7 +52,6 @@ jobs:
           mkdir -p dist
           cp "$ISO" dist/vishn-os-amd64.iso
           sha256sum dist/vishn-os-amd64.iso > dist/SHA256SUMS
-          printf '%s\n' "$ISO" > dist/BUILD_SOURCE
       - uses: actions/upload-artifact@v4
         with:
           name: vishn-os-amd64-iso
