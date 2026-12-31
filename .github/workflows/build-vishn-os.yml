@@ -1,0 +1,57 @@
+name: Build Vishn OS ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "os/**"
+      - ".github/workflows/build-vishn-os.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vishn-os-iso
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install live-build and ISO tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build xorriso squashfs-tools
+      - name: Configure Debian live system
+        working-directory: os
+        run: |
+          sudo lb config \
+            --distribution trixie \
+            --architectures amd64 \
+            --binary-images iso-hybrid \
+            --bootloaders "syslinux grub-efi" \
+            --debian-installer false \
+            --archive-areas "main contrib non-free-firmware"
+      - name: Build bootable ISO
+        working-directory: os
+        run: sudo lb build
+      - name: Validate ISO structure
+        run: |
+          set -euo pipefail
+          ISO="$(find os -maxdepth 1 -type f -name '*.iso' -print -quit)"
+          test -n "$ISO"
+          test -s "$ISO"
+          xorriso -indev "$ISO" -report_el_torito as_mkisofs
+          mkdir -p dist
+          cp "$ISO" dist/vishn-os-amd64.iso
+          sha256sum dist/vishn-os-amd64.iso > dist/SHA256SUMS
+          printf '%s\n' "$ISO" > dist/BUILD_SOURCE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vishn-os-amd64-iso
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
