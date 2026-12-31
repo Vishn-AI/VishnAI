@@ -2,6 +2,6 @@
 Type=Application
 Name=Vishn Founder Workspace
 Comment=Open the private Vishn founder workspace
-Exec=/usr/local/bin/vishn-launcher
+Exec=/bin/sh /usr/local/bin/vishn-launcher
 Terminal=false
 X-GNOME-Autostart-enabled=true
