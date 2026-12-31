@@ -36,7 +36,6 @@ jobs:
             --distribution trixie \
             --architectures amd64 \
             --binary-images iso-hybrid \
-            --bootloaders "syslinux grub-efi" \
             --debian-installer false \
             --archive-areas "main contrib non-free-firmware"
       - name: Build bootable ISO
