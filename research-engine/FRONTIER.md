@@ -1,12 +1,12 @@
 # Vishn Research Frontier
 
-Last cycle: 2026-12-31T10:41:57.705102+00:00
+Last cycle: 2026-12-31T18:11:14.036880+00:00
 
 ## Current Pareto frontier
 
 | Candidate | Accuracy | RAM (MB) | Latency (ms) | Loss |
 |---|---:|---:|---:|---:|
-| baseline | 1.0000 | 57 | 52.767 | 0.0000 |
+| baseline | 1.0000 | 59 | 40.202 | 0.0000 |
 
 ## Verified discoveries
 
