@@ -40,3 +40,6 @@ sudo lb build
 ```
 
 The resulting ISO is generated in the build directory. The Actions artifact is the preferred reproducible handover path.
+
+
+Build definition revision: Debian live-build defaults select the BIOS and EFI bootloader pair for amd64 hybrid ISO output; the CI validates the El Torito boot catalogue before publishing the artifact.
