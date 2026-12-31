@@ -33,9 +33,15 @@ jobs:
         working-directory: os
         run: |
           sudo lb config \
+            --mode debian \
             --distribution trixie \
             --architectures amd64 \
             --binary-images iso-hybrid \
+            --mirror-bootstrap https://deb.debian.org/debian \
+            --mirror-chroot https://deb.debian.org/debian \
+            --mirror-chroot-security https://security.debian.org/debian-security \
+            --mirror-binary https://deb.debian.org/debian \
+            --mirror-binary-security https://security.debian.org/debian-security \
             --debian-installer false \
             --archive-areas "main contrib non-free-firmware"
       - name: Build bootable ISO
