@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+URL="${VISHN_FOUNDER_URL:-https://vishn.pages.dev}"
+if ! command -v chromium >/dev/null 2>&1; then
+  notify-send "Vishn" "Chromium is not installed." || true
+  exit 1
+fi
+exec chromium --app="$URL" --no-first-run --disable-session-crashed-bubble --password-store=basic
