@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+chmod 0755 /usr/local/bin/vishn-launcher
+chmod 0644 /etc/xdg/autostart/vishn-founder.desktop
+chmod 0644 /usr/share/applications/vishn-founder.desktop
