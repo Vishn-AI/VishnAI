@@ -26,6 +26,5 @@ persist = true
 name = "KERNEL"
 class_name = "VishnKernel"
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["VishnKernel"]
+# Existing VishnKernel was provisioned through the declarative exports flow.
+# Do not add a migrations block; Wrangler must preserve that deployment model.
