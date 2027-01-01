@@ -139,16 +139,27 @@ export class VishnKernel extends DurableObject {
     ];
     const verified = results.filter(result => result.verified), sql = this.ctx.storage.sql;
     let hypothesisRecordsSkipped = 0;
+    let hypothesisInsertFailures = 0;
     for (const result of results) {
       sql.exec("INSERT INTO research_results (id, cycle_id, experiment, version, verified, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         crypto.randomUUID(), cycleId, result.experiment, result.version, result.verified ? 1 : 0, JSON.stringify(result), startedAt);
       const hypothesis = hypothesisRecordForResult(result);
       if (hypothesis && typeof hypothesis.statement === "string" && hypothesis.statement.trim()) {
-        sql.exec("INSERT INTO research_hypotheses (id, statement, status, evidence_json, created_at) VALUES (?, ?, ?, ?, ?)",
-          crypto.randomUUID(), hypothesis.statement.trim(), hypothesis.status, JSON.stringify(hypothesis.evidence ?? {}), startedAt);
+        try {
+          sql.exec("INSERT INTO research_hypotheses (id, statement, status, evidence_json, created_at) VALUES (?, ?, ?, ?, ?)",
+            crypto.randomUUID(), hypothesis.statement.trim(), hypothesis.status || "supported_in_test_environment", JSON.stringify(hypothesis.evidence ?? {}), startedAt);
+        } catch (error) {
+          // The hypothesis table is an optional projection. A malformed optional
+          // row must never abort or discard the durable experiment result.
+          hypothesisRecordsSkipped++;
+          hypothesisInsertFailures++;
+          console.error(JSON.stringify({
+            message: "Optional research hypothesis projection was skipped.",
+            experiment: result.experiment,
+            error: String(error?.message || error).slice(0, 240)
+          }));
+        }
       } else if (result.verified) {
-        // A missing or malformed hypothesis is not a failed experiment. Preserve
-        // the result and skip only the optional hypothesis projection.
         hypothesisRecordsSkipped++;
       }
     }
@@ -158,7 +169,7 @@ export class VishnKernel extends DurableObject {
     const summary = {
       trigger, cycle_number: cycleNumber, experiment_version: EXPERIMENT_VERSION,
       seed_schedule: { ...seeds, composition: compositionSeed }, experiments: results, literature_research: literatureResearch,
-      verified_count: verified.length, hypothesis_records_skipped: hypothesisRecordsSkipped, research_gaps: gapReport,
+      verified_count: verified.length, hypothesis_records_skipped: hypothesisRecordsSkipped, hypothesis_insert_failures: hypothesisInsertFailures, research_gaps: gapReport,
       production_code_changed: false, constitution_changed: false, next_cycle_ms: CYCLE_MS,
       interpretation: "Repeated seeded synthetic experiments provide robustness observations only. They are not literature research, independent replication, customer evidence, or proof of general intelligence."
     };
