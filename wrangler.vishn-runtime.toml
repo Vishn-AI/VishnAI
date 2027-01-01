@@ -26,5 +26,9 @@ persist = true
 name = "KERNEL"
 class_name = "VishnKernel"
 
+[exports.VishnKernel]
+type = "durable-object"
+storage = "sqlite"
+
 # Existing VishnKernel was provisioned through the declarative exports flow.
 # Do not add a migrations block; Wrangler must preserve that deployment model.
