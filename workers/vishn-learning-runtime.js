@@ -485,7 +485,7 @@ export class VishnLearningKernel extends DurableObject {
           original_tail_hash: this.learningRecoveryBoundary.original_tail_hash,
           recovered_tail_hash: this.learningRecoveryBoundary.recovered_tail_hash,
           method: this.learningRecoveryBoundary.method
-        } : null : null,
+        } : null,
         next_job_status: jobs.find(job => job.status === "approved")?.status || jobs.find(job => job.status === "awaiting_approval")?.status || "none"
       };
       return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : this.learningStoreDiagnostic ? "degraded" : "not_initialized", core_research: coreResearch, research_proof: researchProof }, 200, cors);
