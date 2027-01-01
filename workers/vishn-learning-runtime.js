@@ -481,6 +481,37 @@ export class VishnLearningKernel extends DurableObject {
       return json({ error: "Unauthorised." }, 401, cors);
     }
 
+    if (request.method === "GET" && url.pathname === "/learning/journal/export") {
+      // Read-only recovery export. Preserve each SQLite row's exact stored
+      // data_json text and stored hashes; never rewrite or re-hash history here.
+      const rows = this.ctx.storage.sql.exec(
+        "SELECT seq, id, type, at, actor, data_json, prev_hash, hash FROM vishn_learning_events ORDER BY seq ASC"
+      ).toArray();
+      let integrity = null;
+      let parseError = null;
+      try {
+        const events = rows.map(row => ({
+          seq: row.seq, id: row.id, type: row.type, at: row.at, actor: row.actor,
+          data: JSON.parse(row.data_json), prev_hash: row.prev_hash, hash: row.hash
+        }));
+        integrity = inspectLearningEventChain(events);
+      } catch (error) {
+        parseError = String(error?.message || error).slice(0, 300);
+      }
+      const serialized = JSON.stringify(rows);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(serialized));
+      const exportSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      return json({
+        format: "vishn-learning-journal-raw-sqlite-rows-v1",
+        exported_at: new Date().toISOString(),
+        record_count: rows.length,
+        raw_row_sha256: exportSha256,
+        integrity,
+        parse_error: parseError,
+        rows
+      }, 200, cors);
+    }
+
     if (request.method === "GET" && url.pathname === "/memory") {
       await this.ensureLearningEngine();
       if (!this.engine) return json({
