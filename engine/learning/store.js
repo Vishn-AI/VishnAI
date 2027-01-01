@@ -57,6 +57,42 @@ export function inspectLearningEventChain(events = []) {
   }
   return { ok: true, verified_events: events.length, total_events: events.length, head_hash: previous };
 }
+
+/**
+ * Rebuild a hash chain from preserved event payloads without mutating the
+ * source rows. This is only for an explicitly recorded recovery boundary:
+ * callers must retain the original journal and record the old/new hashes.
+ */
+export function rebuildLearningEventChain(events = []) {
+  const source = structuredClone(events);
+  let previous = GENESIS_HASH;
+  let firstChangedSeq = null;
+  const rebuilt = source.map((event, index) => {
+    if (event.seq !== index + 1) {
+      throw new Error(`Cannot recover learning journal with a sequence gap at ${event.seq}.`);
+    }
+    const body = {
+      seq: event.seq, id: event.id, type: event.type, at: event.at,
+      actor: event.actor, data: event.data, prev_hash: previous
+    };
+    const hash = hashEventBody(body);
+    if (firstChangedSeq === null && (event.prev_hash !== previous || event.hash !== hash)) {
+      firstChangedSeq = event.seq;
+    }
+    const recovered = { ...event, prev_hash: previous, hash };
+    previous = hash;
+    return recovered;
+  });
+  const integrity = inspectLearningEventChain(rebuilt);
+  if (!integrity.ok) throw new Error(`Recovered learning chain failed verification at sequence ${integrity.broken_at_seq}.`);
+  return {
+    events: rebuilt,
+    integrity,
+    first_changed_seq: firstChangedSeq,
+    original_tail_hash: source.at(-1)?.hash || GENESIS_HASH,
+    recovered_tail_hash: previous
+  };
+}
 const clone = value => structuredClone(value);
 
 function initialState() {
@@ -240,16 +276,20 @@ export class FileBackend {
 }
 
 export class DurableObjectSqlBackend {
-  constructor(storageSql) {
+  constructor(storageSql, { tableName = "vishn_learning_events" } = {}) {
+    if (typeof tableName !== "string" || !/^[a-z][a-z0-9_]*$/.test(tableName)) {
+      throw new Error("Invalid learning journal table name.");
+    }
     this.sql = storageSql;
-    this.sql.exec("CREATE TABLE IF NOT EXISTS vishn_learning_events (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, type TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, data_json TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL UNIQUE)");
+    this.tableName = tableName;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS ${this.tableName} (seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, type TEXT NOT NULL, at TEXT NOT NULL, actor TEXT NOT NULL, data_json TEXT NOT NULL, prev_hash TEXT NOT NULL, hash TEXT NOT NULL UNIQUE)`);
   }
   loadEvents() {
-    return this.sql.exec("SELECT seq, id, type, at, actor, data_json, prev_hash, hash FROM vishn_learning_events ORDER BY seq ASC").toArray()
+    return this.sql.exec(`SELECT seq, id, type, at, actor, data_json, prev_hash, hash FROM ${this.tableName} ORDER BY seq ASC`).toArray()
       .map(r => ({ seq: r.seq, id: r.id, type: r.type, at: r.at, actor: r.actor, data: JSON.parse(r.data_json), prev_hash: r.prev_hash, hash: r.hash }));
   }
   appendEvent(e) {
-    this.sql.exec("INSERT INTO vishn_learning_events (seq, id, type, at, actor, data_json, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    this.sql.exec(`INSERT INTO ${this.tableName} (seq, id, type, at, actor, data_json, prev_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       e.seq, e.id, e.type, e.at, e.actor, JSON.stringify(e.data), e.prev_hash, e.hash);
   }
 }
