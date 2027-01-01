@@ -52,6 +52,7 @@ export class VishnLearningKernel extends DurableObject {
     this.env = env;
     this.engine = null;
     this.learningStoreDiagnostic = null;
+    this.learningStore = null;
     this.learningReady = null;
     this.learningBackendTableName = null;
     this.learningRecoveryBoundary = null;
@@ -88,6 +89,7 @@ export class VishnLearningKernel extends DurableObject {
       // A verified recovery boundary has been installed since the last
       // initialization. Re-open the engine against the recovered copy.
       this.engine = null;
+      this.learningStore = null;
       this.learningStoreDiagnostic = null;
       this.learningReady = null;
     }
@@ -118,8 +120,10 @@ export class VishnLearningKernel extends DurableObject {
         let store = null;
         try {
           store = new LearningStore(backend);
+          this.learningStore = store;
           this.learningStoreDiagnostic = store.verifyChain();
         } catch (error) {
+          this.learningStore = null;
           try {
             const events = backend.loadEvents();
             const diagnosis = inspectLearningEventChain(events);
@@ -436,6 +440,7 @@ export class VishnLearningKernel extends DurableObject {
         return counts;
       }, {});
       const latestJob = jobs[0] || null;
+      if (this.learningStore) this.learningStoreDiagnostic = this.learningStore.verifyChain();
       const researchProof = {
         genesis_chain_valid: this.research.verifyChain().ok,
         objectives: Object.keys(this.research.state.objectives).length,
