@@ -93,13 +93,19 @@ export class VishnLearningKernel extends DurableObject {
     }
     this.learningBackendTableName = tableName;
     this.learningRecoveryBoundary = boundary;
+    const recoveredCount = boundary
+      ? this.ctx.storage.sql.exec("SELECT seq FROM vishn_learning_events_recovered ORDER BY seq ASC").toArray().length
+      : null;
+    if (boundary && this.learningStoreDiagnostic?.reason === "recovered_journal_count_mismatch" && recoveredCount >= boundary.original_event_count) {
+      this.learningStoreDiagnostic = null;
+      this.learningReady = null;
+    }
     if (this.engine || this.learningStoreDiagnostic) return this.engine;
     if (!this.learningReady) {
       this.learningReady = (async () => {
         const backend = new DurableObjectSqlBackend(this.ctx.storage.sql, { tableName });
         if (boundary) {
-          const recoveredCount = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM vishn_learning_events_recovered").toArray()[0]?.count ?? 0;
-          if (recoveredCount !== boundary.original_event_count) {
+          if (recoveredCount < boundary.original_event_count) {
             this.learningStoreDiagnostic = {
               ok: false,
               reason: "recovered_journal_count_mismatch",
