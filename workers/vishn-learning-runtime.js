@@ -53,6 +53,8 @@ export class VishnLearningKernel extends DurableObject {
     this.engine = null;
     this.learningStoreDiagnostic = null;
     this.learningReady = null;
+    this.learningBackendTableName = null;
+    this.learningRecoveryBoundary = null;
     // Keep autonomous research startup independent from the damaged learning
     // event chain. The research path must not spend its execution budget
     // repeatedly reconstructing a learning store that is already known to be
@@ -79,10 +81,34 @@ export class VishnLearningKernel extends DurableObject {
 
   async ensureLearningEngine() {
     await this.ready;
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS vishn_learning_recovery_boundaries (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, status TEXT NOT NULL, last_verified_seq INTEGER NOT NULL, first_unverified_seq INTEGER NOT NULL, original_event_count INTEGER NOT NULL, original_rows_sha256 TEXT NOT NULL, sqlite_export_sha256 TEXT NOT NULL, original_hash_at_first_unverified TEXT NOT NULL, recovered_hash_at_first_unverified TEXT NOT NULL, original_tail_hash TEXT NOT NULL, recovered_tail_hash TEXT NOT NULL, method TEXT NOT NULL, notes TEXT NOT NULL)");
+    const boundary = this.ctx.storage.sql.exec("SELECT * FROM vishn_learning_recovery_boundaries WHERE status = 'verified' ORDER BY created_at DESC LIMIT 1").toArray()[0] || null;
+    const tableName = boundary ? "vishn_learning_events_recovered" : "vishn_learning_events";
+    if (this.learningBackendTableName && this.learningBackendTableName !== tableName) {
+      // A verified recovery boundary has been installed since the last
+      // initialization. Re-open the engine against the recovered copy.
+      this.engine = null;
+      this.learningStoreDiagnostic = null;
+      this.learningReady = null;
+    }
+    this.learningBackendTableName = tableName;
+    this.learningRecoveryBoundary = boundary;
     if (this.engine || this.learningStoreDiagnostic) return this.engine;
     if (!this.learningReady) {
       this.learningReady = (async () => {
-        const backend = new DurableObjectSqlBackend(this.ctx.storage.sql);
+        const backend = new DurableObjectSqlBackend(this.ctx.storage.sql, { tableName });
+        if (boundary) {
+          const recoveredCount = this.ctx.storage.sql.exec("SELECT COUNT(*) AS count FROM vishn_learning_events_recovered").toArray()[0]?.count ?? 0;
+          if (recoveredCount !== boundary.original_event_count) {
+            this.learningStoreDiagnostic = {
+              ok: false,
+              reason: "recovered_journal_count_mismatch",
+              expected_events: boundary.original_event_count,
+              recovered_events: recoveredCount
+            };
+            return;
+          }
+        }
         let store = null;
         try {
           store = new LearningStore(backend);
@@ -445,7 +471,21 @@ export class VishnLearningKernel extends DurableObject {
           broken_at_seq: this.learningStoreDiagnostic.broken_at_seq || null,
           verified_events: this.learningStoreDiagnostic.verified_events ?? null,
           initialization_error: this.learningStoreDiagnostic.initialization_error ? String(this.learningStoreDiagnostic.initialization_error).slice(0, 240) : null
-        } : null,
+        },
+        learning_recovery_boundary: this.learningRecoveryBoundary ? {
+          id: this.learningRecoveryBoundary.id,
+          created_at: this.learningRecoveryBoundary.created_at,
+          last_verified_seq: this.learningRecoveryBoundary.last_verified_seq,
+          first_unverified_seq: this.learningRecoveryBoundary.first_unverified_seq,
+          original_event_count: this.learningRecoveryBoundary.original_event_count,
+          original_rows_sha256: this.learningRecoveryBoundary.original_rows_sha256,
+          sqlite_export_sha256: this.learningRecoveryBoundary.sqlite_export_sha256,
+          original_hash_at_first_unverified: this.learningRecoveryBoundary.original_hash_at_first_unverified,
+          recovered_hash_at_first_unverified: this.learningRecoveryBoundary.recovered_hash_at_first_unverified,
+          original_tail_hash: this.learningRecoveryBoundary.original_tail_hash,
+          recovered_tail_hash: this.learningRecoveryBoundary.recovered_tail_hash,
+          method: this.learningRecoveryBoundary.method
+        } : null : null,
         next_job_status: jobs.find(job => job.status === "approved")?.status || jobs.find(job => job.status === "awaiting_approval")?.status || "none"
       };
       return json({ ok: true, service: "vishn-learning-runtime", learning_store_state: this.engine ? "healthy" : this.learningStoreDiagnostic ? "degraded" : "not_initialized", core_research: coreResearch, research_proof: researchProof }, 200, cors);
