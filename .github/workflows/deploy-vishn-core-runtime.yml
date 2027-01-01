@@ -2,8 +2,10 @@ name: Deploy Vishn core research runtime
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "*/5 * * * *"
+  workflow_run:
+    workflows: ["Vishn AI core checks"]
+    types: [completed]
+    branches: [main]
   push:
     branches: [main]
     paths:
@@ -21,6 +23,7 @@ concurrency:
 
 jobs:
   verify-and-deploy:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
