@@ -34,6 +34,10 @@ jobs:
         run: |
           npm run check
           npm test
+      - name: Validate Cloudflare Worker bundle
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ba24ba2f6a85d26f9401fc6e6a92968c
+        run: npx --yes wrangler@4 deploy --dry-run --config wrangler.vishn-runtime.toml
       - name: Deploy corrected core runtime
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
