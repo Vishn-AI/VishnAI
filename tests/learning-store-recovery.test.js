@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LearningStore, MemoryBackend, inspectLearningEventChain } from "../engine/learning/store.js";
+import { LearningStore, MemoryBackend, inspectLearningEventChain, rebuildLearningEventChain } from "../engine/learning/store.js";
 
 class JsonRoundTripBackend extends MemoryBackend {
   appendEvent(event) {
@@ -49,6 +49,29 @@ test("learning chain inspection distinguishes a broken previous-hash link", () =
   assert.equal(result.ok, false);
   assert.equal(result.mismatch, "previous_hash");
   assert.equal(result.broken_at_seq, 1);
+});
+
+test("recovery rebuilds a verified copy without mutating the preserved source journal", () => {
+  const backend = new MemoryBackend();
+  const store = new LearningStore(backend);
+  store.upsertTeacher({ id: "teacher-a", label: "Manual teacher", kind: "manual_intake" });
+  store.updateScheduler({ ticks_run: 1 });
+  store.recordMemory("episodic", { note: "preserved payload" });
+
+  const original = backend.loadEvents();
+  original[1].hash = "f".repeat(64);
+  const originalSnapshot = structuredClone(original);
+  const recovered = rebuildLearningEventChain(original);
+
+  assert.equal(recovered.integrity.ok, true);
+  assert.equal(recovered.integrity.verified_events, original.length);
+  assert.equal(recovered.first_changed_seq, 2);
+  assert.equal(recovered.events[0].hash, original[0].hash);
+  assert.notEqual(recovered.events[1].hash, original[1].hash);
+  assert.deepEqual(recovered.events.map(event => event.data), original.map(event => event.data));
+  assert.deepEqual(original, originalSnapshot);
+  assert.equal(inspectLearningEventChain(recovered.events).ok, true);
+  assert.throws(() => rebuildLearningEventChain([{ ...original[0], seq: 2 }]), /sequence gap/);
 });
 
 test("events remain verifiable after JSON persistence drops undefined object fields", () => {
