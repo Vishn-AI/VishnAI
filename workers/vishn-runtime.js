@@ -143,10 +143,12 @@ export class VishnKernel extends DurableObject {
       sql.exec("INSERT INTO research_results (id, cycle_id, experiment, version, verified, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         crypto.randomUUID(), cycleId, result.experiment, result.version, result.verified ? 1 : 0, JSON.stringify(result), startedAt);
       const hypothesis = hypothesisRecordForResult(result);
-      if (hypothesis) {
+      if (hypothesis && typeof hypothesis.statement === "string" && hypothesis.statement.trim()) {
         sql.exec("INSERT INTO research_hypotheses (id, statement, status, evidence_json, created_at) VALUES (?, ?, ?, ?, ?)",
-          crypto.randomUUID(), hypothesis.statement, hypothesis.status, JSON.stringify(hypothesis.evidence), startedAt);
+          crypto.randomUUID(), hypothesis.statement.trim(), hypothesis.status, JSON.stringify(hypothesis.evidence ?? {}), startedAt);
       } else if (result.verified) {
+        // A missing or malformed hypothesis is not a failed experiment. Preserve
+        // the result and skip only the optional hypothesis projection.
         hypothesisRecordsSkipped++;
       }
     }
