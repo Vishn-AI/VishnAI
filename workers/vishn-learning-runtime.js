@@ -471,7 +471,7 @@ export class VishnLearningKernel extends DurableObject {
           broken_at_seq: this.learningStoreDiagnostic.broken_at_seq || null,
           verified_events: this.learningStoreDiagnostic.verified_events ?? null,
           initialization_error: this.learningStoreDiagnostic.initialization_error ? String(this.learningStoreDiagnostic.initialization_error).slice(0, 240) : null
-        },
+        } : null,
         learning_recovery_boundary: this.learningRecoveryBoundary ? {
           id: this.learningRecoveryBoundary.id,
           created_at: this.learningRecoveryBoundary.created_at,
